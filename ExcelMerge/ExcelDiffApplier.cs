@@ -36,6 +36,21 @@ namespace ExcelMerge
         public string Message { get; set; }
     }
 
+    /// <summary>单格改动；目标行不存在时，只插入该行并把值放在指定列。</summary>
+    public sealed class CellOnlyChange
+    {
+        public int DiffRowIndex { get; private set; }
+        public int ColumnIndex { get; private set; }
+        public string Value { get; private set; }
+
+        public CellOnlyChange(int diffRowIndex, int columnIndex, string value)
+        {
+            DiffRowIndex = diffRowIndex;
+            ColumnIndex = columnIndex;
+            Value = value;
+        }
+    }
+
     /// <summary>
     /// 把 ExcelSheetDiff 的差异应用到目标文件（值级 + 结构级行列增删）。
     ///
@@ -121,6 +136,147 @@ namespace ExcelMerge
         }
 
         /// <summary>
+        /// 只应用单格改动。目标行存在时直接写格；目标行不存在时，在正确锚点插入一行，
+        /// 但只填选中的列，其余列留空——用于“空行/空列里点一个格只同步这个格”。
+        /// </summary>
+        public ExcelApplyResult ApplyCellOnlyChanges(
+            ExcelSheetDiff diff, string targetFilePath, string targetSheetName,
+            ExcelDiffDirection direction, ICollection<CellOnlyChange> changes)
+        {
+            var result = new ExcelApplyResult();
+
+            try
+            {
+                if (changes == null || changes.Count == 0)
+                {
+                    result.IsSuccess = true;
+                    result.Message = "没有需要应用的单格改动";
+                    return result;
+                }
+
+                var srcToDst = direction == ExcelDiffDirection.SrcToDst;
+                using (var target = ExcelWriteTarget.Create(targetFilePath, targetSheetName))
+                {
+                    var plan = BuildColumnPlan(diff, srcToDst, null, false, null);
+                    var byRow = changes.GroupBy(c => c.DiffRowIndex).ToList();
+
+                    // 目标行已存在：直接写单格。
+                    foreach (var group in byRow)
+                    {
+                        ExcelRowDiff row;
+                        if (!diff.Rows.TryGetValue(group.Key, out row))
+                            continue;
+
+                        if (!ExistsInTarget(row, srcToDst))
+                            continue;
+
+                        var targetRow = TargetRow(row, srcToDst);
+                        foreach (var change in group)
+                        {
+                            var col = change.ColumnIndex >= 0 && change.ColumnIndex < plan.WriteCol.Length
+                                ? plan.WriteCol[change.ColumnIndex]
+                                : -1;
+                            if (col < 0)
+                                continue;
+
+                            target.SetCellValue(targetRow, col, change.Value);
+                            result.AppliedCellCount++;
+                        }
+                    }
+
+                    // 目标行不存在：按锚点插入一行，只填选中的列。
+                    var inserts = new Dictionary<Tuple<int, int>, string[]>();
+                    foreach (var group in byRow)
+                    {
+                        ExcelRowDiff row;
+                        if (!diff.Rows.TryGetValue(group.Key, out row))
+                            continue;
+
+                        if (ExistsInTarget(row, srcToDst))
+                            continue;
+
+                        var anchor = GetInsertAnchor(diff, srcToDst, group.Key);
+                        var key = Tuple.Create(anchor, group.Key);
+
+                        string[] values;
+                        if (!inserts.TryGetValue(key, out values))
+                        {
+                            values = new string[Math.Max(plan.Count, 0)];
+                            for (var i = 0; i < values.Length; i++)
+                                values[i] = string.Empty;
+                            inserts[key] = values;
+                        }
+
+                        foreach (var change in group)
+                        {
+                            var col = change.ColumnIndex >= 0 && change.ColumnIndex < plan.WriteCol.Length
+                                ? plan.WriteCol[change.ColumnIndex]
+                                : -1;
+                            if (col < 0)
+                                continue;
+
+                            if (values.Length <= col)
+                            {
+                                var grown = new string[col + 1];
+                                Array.Copy(values, grown, values.Length);
+                                for (var i = values.Length; i < grown.Length; i++)
+                                    grown[i] = string.Empty;
+                                values = grown;
+                                inserts[key] = values;
+                            }
+
+                            values[col] = change.Value;
+                        }
+                    }
+
+                    foreach (var pair in inserts
+                        .OrderByDescending(p => p.Key.Item1)
+                        .ThenByDescending(p => p.Key.Item2))
+                    {
+                        target.InsertRow(pair.Key.Item1, pair.Value);
+                        result.InsertedRowCount++;
+                        result.AppliedCellCount++;
+                    }
+
+                    target.Save();
+
+                    result.IsSuccess = true;
+                    result.Message = "已应用 " + changes.Count + " 个单格改动";
+                }
+
+                return result;
+            }
+            catch (Exception ex)
+            {
+                result.IsSuccess = false;
+                result.Message = "应用失败: " + ex.Message;
+                return result;
+            }
+        }
+
+        private static int GetInsertAnchor(ExcelSheetDiff diff, bool srcToDst, int diffRowIndex)
+        {
+            var keys = new List<int>(diff.Rows.Keys);
+            var idx = keys.IndexOf(diffRowIndex);
+
+            for (var i = idx + 1; i < keys.Count; i++)
+            {
+                var row = diff.Rows[keys[i]];
+                if (ExistsInTarget(row, srcToDst))
+                    return TargetRow(row, srcToDst);
+            }
+
+            var max = -1;
+            foreach (var pair in diff.Rows)
+            {
+                if (ExistsInTarget(pair.Value, srcToDst))
+                    max = Math.Max(max, TargetRow(pair.Value, srcToDst));
+            }
+
+            return max + 1;
+        }
+
+        /// <summary>
         /// 只应用选中的 diff 行（"同步一行"模式）：结构行(Added/Removed)做插入/删除，普通行做整行值回写。
         /// 未选中的行完全不动；值按目标物理行号写入，行结构按物理位置降序执行。
         /// 只同步行：列只在选中行需要时补插（其余行留空），不删除/重排其他列。
@@ -173,7 +329,8 @@ namespace ExcelMerge
         /// </summary>
         public ExcelApplyResult ApplyColumns(
             ExcelSheetDiff diff, string targetFilePath, string targetSheetName,
-            ExcelDiffDirection direction, ICollection<int> alignedColumns)
+            ExcelDiffDirection direction, ICollection<int> alignedColumns,
+            ICollection<CellOnlyChange> cellChanges = null)
         {
             var result = new ExcelApplyResult();
 
@@ -185,13 +342,39 @@ namespace ExcelMerge
                     var selected = new HashSet<int>(alignedColumns ?? new int[0]);
 
                     var plan = BuildColumnPlan(diff, srcToDst, selected, true, selected);
+                    // 单格 patch 可能落在非选中列：单独用“全列映射”解析目标物理列。
+                    var cellPlan = BuildColumnPlan(diff, srcToDst, null, true, selected);
                     ExecuteColumnOps(target, plan, result);
 
                     // 值：目标所有行的选中列都写（源侧缺行写空），WriteCol 已按选中集合过滤
                     WriteValues(target, diff, srcToDst, plan, null, result, includeTargetOnlyRows: true);
 
-                    // 对侧独有行在目标里没有落点：补插一行，只写选中列，其他列留空
-                    AlignRowsForColumnSync(target, diff, srcToDst, plan, result);
+                    // 同一目标上的单格改动与列同步合并到同一次打开/保存，避免后续列同步
+                    // 按旧 diff 再次插入一行，导致单格行重复/移位。
+                    if (cellChanges != null)
+                    {
+                        foreach (var change in cellChanges)
+                        {
+                            ExcelRowDiff row;
+                            if (!diff.Rows.TryGetValue(change.DiffRowIndex, out row))
+                                continue;
+
+                            if (!ExistsInTarget(row, srcToDst))
+                                continue; // 目标缺行由 AlignRowsForColumnSync 合并插入
+
+                            var col = change.ColumnIndex >= 0 && change.ColumnIndex < cellPlan.WriteCol.Length
+                                ? cellPlan.WriteCol[change.ColumnIndex]
+                                : -1;
+                            if (col < 0)
+                                continue;
+
+                            target.SetCellValue(TargetRow(row, srcToDst), col, change.Value);
+                            result.AppliedCellCount++;
+                        }
+                    }
+
+                    // 对侧独有行在目标里没有落点：补插一行，只写选中列 + 额外单格，其他列留空
+                    AlignRowsForColumnSync(target, diff, srcToDst, plan, cellPlan, result, cellChanges);
 
                     target.Save();
 
@@ -264,11 +447,13 @@ namespace ExcelMerge
         /// （其选中列由 WriteValues 写空）。
         /// </summary>
         private static void AlignRowsForColumnSync(
-            ExcelWriteTarget target, ExcelSheetDiff diff, bool srcToDst, ColumnPlan plan, ExcelApplyResult result)
+            ExcelWriteTarget target, ExcelSheetDiff diff, bool srcToDst, ColumnPlan plan,
+            ColumnPlan cellPlan, ExcelApplyResult result, ICollection<CellOnlyChange> cellChanges)
         {
             var ops = new List<RowOp>();
             var wants = new List<ExcelRowDiff>();
             var gapAnchor = 0;
+            var extraByRow = BuildExtraByRow(cellChanges);
 
             foreach (var pair in diff.Rows)
             {
@@ -278,7 +463,7 @@ namespace ExcelMerge
 
                 if (inTarget && inOther)
                 {
-                    FlushColumnGap(wants, gapAnchor, plan, srcToDst, ops);
+                    FlushColumnGap(wants, gapAnchor, plan, cellPlan, srcToDst, ops, extraByRow);
                     gapAnchor = TargetRow(row, srcToDst) + 1;
                 }
                 else if (inTarget)
@@ -294,7 +479,7 @@ namespace ExcelMerge
                 }
             }
 
-            FlushColumnGap(wants, gapAnchor, plan, srcToDst, ops);
+            FlushColumnGap(wants, gapAnchor, plan, cellPlan, srcToDst, ops, extraByRow);
 
             ops.Sort((a, b) =>
             {
@@ -315,13 +500,16 @@ namespace ExcelMerge
 
         /// <summary>把空档里对侧独有行插到锚点位置（同锚点多行按对齐顺序逆序执行）。</summary>
         private static void FlushColumnGap(
-            List<ExcelRowDiff> wants, int gapAnchor, ColumnPlan plan, bool srcToDst,
-            List<RowOp> ops)
+            List<ExcelRowDiff> wants, int gapAnchor, ColumnPlan plan, ColumnPlan cellPlan, bool srcToDst,
+            List<RowOp> ops, Dictionary<int, List<CellOnlyChange>> extraByRow)
         {
             foreach (var want in wants)
             {
-                // 只写选中列：其他列留空，列同步不应把整行都带过去
+                // 只写选中列：其他列留空，列同步不应把整行都带过去；
+                // 额外单格（如用户单独点的 C5/D6）合并进同一行。
                 var values = BuildInsertValues(want, srcToDst, plan, selectedColumnsOnly: true);
+                MergeCellChanges(ref values, want.Index, cellPlan, extraByRow);
+
                 if (!values.Any(v => !string.IsNullOrEmpty(v)))
                     continue;
 
@@ -335,6 +523,54 @@ namespace ExcelMerge
             }
 
             wants.Clear();
+        }
+
+        private static Dictionary<int, List<CellOnlyChange>> BuildExtraByRow(
+            ICollection<CellOnlyChange> changes)
+        {
+            if (changes == null || changes.Count == 0)
+                return null;
+
+            var map = new Dictionary<int, List<CellOnlyChange>>();
+            foreach (var change in changes)
+            {
+                List<CellOnlyChange> list;
+                if (!map.TryGetValue(change.DiffRowIndex, out list))
+                {
+                    list = new List<CellOnlyChange>();
+                    map[change.DiffRowIndex] = list;
+                }
+
+                list.Add(change);
+            }
+
+            return map;
+        }
+
+        private static void MergeCellChanges(
+            ref string[] values, int diffRowIndex, ColumnPlan plan,
+            Dictionary<int, List<CellOnlyChange>> extraByRow)
+        {
+            if (extraByRow == null)
+                return;
+
+            List<CellOnlyChange> list;
+            if (!extraByRow.TryGetValue(diffRowIndex, out list))
+                return;
+
+            foreach (var change in list)
+            {
+                var col = change.ColumnIndex >= 0 && change.ColumnIndex < plan.WriteCol.Length
+                    ? plan.WriteCol[change.ColumnIndex]
+                    : -1;
+                if (col < 0)
+                    continue;
+
+                if (values.Length <= col)
+                    Array.Resize(ref values, col + 1);
+
+                values[col] = change.Value;
+            }
         }
 
         private static int CountValues(IReadOnlyList<string> values)

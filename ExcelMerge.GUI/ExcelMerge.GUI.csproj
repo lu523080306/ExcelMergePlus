@@ -168,6 +168,7 @@
     <Compile Include="Exceptions\ExcelMergeException.cs" />
     <Compile Include="Views\DiffViewEvent\DiffViewEventListener.cs" />
     <Compile Include="Models\DiffGridModel.cs" />
+    <Compile Include="Models\MergeOverlay.cs" />
     <Compile Include="Models\DiffType.cs" />
     <Compile Include="Settings\ApplicationSetting.cs" />
     <Compile Include="Settings\EMEnvironmentValue.cs" />

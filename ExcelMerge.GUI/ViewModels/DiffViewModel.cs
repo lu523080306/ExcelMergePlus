@@ -133,6 +133,34 @@ namespace ExcelMerge.GUI.ViewModels
             private set { SetProperty(ref removedRowCount, value); }
         }
 
+        private bool canUndo;
+        public bool CanUndo
+        {
+            get { return canUndo; }
+            private set { SetProperty(ref canUndo, value); }
+        }
+
+        private bool canRedo;
+        public bool CanRedo
+        {
+            get { return canRedo; }
+            private set { SetProperty(ref canRedo, value); }
+        }
+
+        private bool hasPendingMergeChanges;
+        public bool HasPendingMergeChanges
+        {
+            get { return hasPendingMergeChanges; }
+            private set { SetProperty(ref hasPendingMergeChanges, value); }
+        }
+
+        private int pendingMergeCount;
+        public int PendingMergeCount
+        {
+            get { return pendingMergeCount; }
+            private set { SetProperty(ref pendingMergeCount, value); }
+        }
+
         private DragAcceptDescription description;
         public DragAcceptDescription Description
         {
@@ -172,6 +200,14 @@ namespace ExcelMerge.GUI.ViewModels
             ModifiedRowCount = summary.ModifiedRowCount;
             AddedRowCount = summary.AddedRowCount;
             RemovedRowCount = summary.RemovedRowCount;
+        }
+
+        public void UpdateMergeState(bool canUndo, bool canRedo, bool hasPendingChanges, int pendingCount)
+        {
+            CanUndo = canUndo;
+            CanRedo = canRedo;
+            HasPendingMergeChanges = hasPendingChanges;
+            PendingMergeCount = pendingCount;
         }
 
         public void AddSheetDiff(ExcelSheetDiff diff)

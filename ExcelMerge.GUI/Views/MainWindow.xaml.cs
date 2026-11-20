@@ -100,5 +100,28 @@ namespace ExcelMerge.GUI.Views
                     break;
             }
         }
+
+        /// <summary>关闭窗口前处理 DiffView 中未保存的内存合并。</summary>
+        private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
+        {
+            var diffView = MainContent.Content as DiffView;
+            if (diffView == null || !diffView.HasPendingMergeChanges)
+                return;
+
+            var result = MessageBox.Show(
+                "有未保存的合并改动，是否保存后关闭？",
+                "未保存的合并",
+                MessageBoxButton.YesNoCancel,
+                MessageBoxImage.Warning);
+
+            if (result == MessageBoxResult.Cancel)
+            {
+                e.Cancel = true;
+                return;
+            }
+
+            if (result == MessageBoxResult.Yes && !diffView.SavePendingMergeChangesForClose())
+                e.Cancel = true;
+        }
     }
 }

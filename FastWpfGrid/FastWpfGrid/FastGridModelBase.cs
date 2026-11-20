@@ -135,6 +135,12 @@ namespace FastWpfGrid
             _grids.ForEach(x => x.InvalidateModelCell(row, column));
         }
 
+        /// <summary>按模型行号局部失效整行（用于行背景/行头随合并状态变化）。</summary>
+        public void InvalidateRow(int row)
+        {
+            _grids.ForEach(x => x.InvalidateModelRow(row));
+        }
+
         public void InvalidateRowHeader(int row)
         {
             _grids.ForEach(x => x.InvalidateModelRowHeader(row));
