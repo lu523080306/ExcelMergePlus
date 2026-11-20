@@ -16,6 +16,8 @@ namespace ExcelMerge.GUI.Models
         private CellDecoration decoration = CellDecoration.None;
         private string toolTipText = string.Empty;
         private Dictionary<int, int> rowIndexMap = new Dictionary<int, int>();
+        private Dictionary<int, int> diffToVisualRow = new Dictionary<int, int>();
+        private readonly MergeOverlay overlay;
 
         public override int ColumnCount
         {
@@ -57,10 +59,15 @@ namespace ExcelMerge.GUI.Models
         public DiffType DiffType { get; private set; }
         public ExcelSheetDiff SheetDiff { get; private set; }
 
-        public DiffGridModel(ExcelSheetDiff sheetDiff, DiffType type) : base()
+        public DiffGridModel(ExcelSheetDiff sheetDiff, DiffType type) : this(sheetDiff, type, null)
+        {
+        }
+
+        public DiffGridModel(ExcelSheetDiff sheetDiff, DiffType type, MergeOverlay overlay) : base()
         {
             DiffType = type;
             SheetDiff = sheetDiff;
+            this.overlay = overlay;
 
             columnCount = SheetDiff.Rows.Max(r => r.Value.Cells.Count);
             rowCount = SheetDiff.Rows.Count();
@@ -85,7 +92,7 @@ namespace ExcelMerge.GUI.Models
             foreach (var pair in SheetDiff.Rows)
             {
                 var row = pair.Value;
-                var isDiff = row.Cells.Any(c => c.Value.Status != ExcelCellStatus.None);
+                var isDiff = IsRowModified(row);
                 if (!isDiff)
                     continue;
 
@@ -97,12 +104,19 @@ namespace ExcelMerge.GUI.Models
             var hidden = new HashSet<int>();
             var visualIndex = 0;
             rowIndexMap.Clear();
+            diffToVisualRow.Clear();
             foreach (var pair in SheetDiff.Rows)
             {
                 if (keep.Contains(pair.Key))
-                    rowIndexMap[visualIndex++] = pair.Key;
+                {
+                    rowIndexMap[visualIndex] = pair.Key;
+                    diffToVisualRow[pair.Key] = visualIndex;
+                    visualIndex++;
+                }
                 else
+                {
                     hidden.Add(pair.Key);
+                }
             }
 
             SetRowArrange(hidden, new HashSet<int>());
@@ -193,6 +207,14 @@ namespace ExcelMerge.GUI.Models
 
         private string GetCellText(ExcelCellDiff cellDiff)
         {
+            // 合并后的值优先于原始 diff 值：左右两侧都显示“合并结果”。
+            if (overlay != null)
+            {
+                CellPatch patch;
+                if (overlay.TryGetPatch(cellDiff, out patch))
+                    return patch.Value;
+            }
+
             switch (cellDiff.Status)
             {
                 case ExcelCellStatus.None:
@@ -230,9 +252,32 @@ namespace ExcelMerge.GUI.Models
 
             ExcelRowDiff rowDiff;
             if (SheetDiff.Rows.TryGetValue(row, out rowDiff))
-                return rowDiff.IsModified();
+                return IsRowModified(rowDiff);
 
             return false;
+        }
+
+        /// <summary>行内是否仍有未解决的差异（合并后已解决的格不再计入）。</summary>
+        private bool IsRowModified(ExcelRowDiff rowDiff)
+        {
+            if (rowDiff == null)
+                return false;
+
+            if (overlay == null)
+                return rowDiff.IsModified();
+
+            foreach (var cell in rowDiff.Cells.Values)
+            {
+                if (overlay.GetEffectiveStatus(cell) != ExcelCellStatus.None)
+                    return true;
+            }
+
+            return false;
+        }
+
+        private bool IsCellModified(ExcelCellDiff cell)
+        {
+            return (overlay != null ? overlay.GetEffectiveStatus(cell) : cell.Status) != ExcelCellStatus.None;
         }
 
         public bool IsRemovedRow(int row, bool direct)
@@ -293,7 +338,7 @@ namespace ExcelMerge.GUI.Models
             var status = ExcelCellStatus.None;
             if (TryGetCellDiff(row, column, out cellDiff, direct))
             {
-                status = cellDiff.Status;
+                status = overlay != null ? overlay.GetEffectiveStatus(cellDiff) : cellDiff.Status;
                 if (status == ExcelCellStatus.Added && DiffType == DiffType.Source)
                     status = ExcelCellStatus.Removed;
                 else if (status == ExcelCellStatus.Removed && DiffType == DiffType.Source)
@@ -302,7 +347,7 @@ namespace ExcelMerge.GUI.Models
 
             cell.backgroundColor = null;
 
-            if (App.Instance.Setting.ColorModifiedRow && IsModifiedRow(row, true))
+            if (App.Instance.Setting.ColorModifiedRow && IsModifiedRow(row, direct))
                 cell.backgroundColor = App.Instance.Setting.ModifiedRowColor;
 
             cell.backgroundColor = GetColor(status) ?? cell.backgroundColor;
@@ -345,12 +390,11 @@ namespace ExcelMerge.GUI.Models
             if (realCellAddress.IsEmpty)
                 return FastGridCellAddress.Empty;
 
-            var swapped = rowIndexMap.ToDictionary(i => i.Value, i => i.Key);
             int visualRow;
-            if (swapped.TryGetValue(realCellAddress.Row.Value, out visualRow))
+            if (diffToVisualRow.TryGetValue(realCellAddress.Row.Value, out visualRow))
                 return new FastGridCellAddress(visualRow, realCellAddress.Column.Value, realCellAddress.IsGridHeader);
 
-            return rowIndexMap.Any() ? FastGridCellAddress.Empty : realCellAddress;
+            return rowIndexMap.Count > 0 ? FastGridCellAddress.Empty : realCellAddress;
         }
 
         private FastGridCellAddress GetRealCellAddress(FastGridCellAddress visualCellAddress)
@@ -371,8 +415,8 @@ namespace ExcelMerge.GUI.Models
             return GetNextCell(realAddress, (row) => row + 1, (row, cells) =>
             {
                 var next = row == realAddress.Row
-                ? cells.Skip(realAddress.Column.Value + 1).FirstOrDefault(c => c.Value.Status != ExcelCellStatus.None)
-                : cells.FirstOrDefault(c => c.Value.Status != ExcelCellStatus.None);
+                ? cells.Skip(realAddress.Column.Value + 1).FirstOrDefault(c => IsCellModified(c.Value))
+                : cells.FirstOrDefault(c => IsCellModified(c.Value));
 
                 var address = next.Value != null ? new FastGridCellAddress(row, next.Key) : FastGridCellAddress.Empty;
 
@@ -386,8 +430,8 @@ namespace ExcelMerge.GUI.Models
             return GetNextCell(realAddress, (row) => row - 1, (row, cells) =>
             {
                 var next = row == realAddress.Row
-                    ? cells.Take(realAddress.Column.Value).LastOrDefault(c => c.Value.Status != ExcelCellStatus.None)
-                    : cells.LastOrDefault(c => c.Value.Status != ExcelCellStatus.None);
+                    ? cells.Take(realAddress.Column.Value).LastOrDefault(c => IsCellModified(c.Value))
+                    : cells.LastOrDefault(c => IsCellModified(c.Value));
 
                 var address = next.Value != null ? new FastGridCellAddress(row, next.Key) : FastGridCellAddress.Empty;
 
@@ -403,7 +447,7 @@ namespace ExcelMerge.GUI.Models
                 if (row == realAddress.Row)
                     return FastGridCellAddress.Empty;
 
-                if (cells.Any(c => c.Value.Status != ExcelCellStatus.None))
+                if (cells.Any(c => IsCellModified(c.Value)))
                     return GetVisualCellAddress(new FastGridCellAddress(row, realAddress.Column));
 
                 return FastGridCellAddress.Empty;
@@ -418,7 +462,7 @@ namespace ExcelMerge.GUI.Models
                 if (row == realAddress.Row)
                     return FastGridCellAddress.Empty;
 
-                if (cells.Any(c => c.Value.Status != ExcelCellStatus.None))
+                if (cells.Any(c => IsCellModified(c.Value)))
                     return GetVisualCellAddress(new FastGridCellAddress(row, realAddress.Column));
 
                 return FastGridCellAddress.Empty;
@@ -487,6 +531,9 @@ namespace ExcelMerge.GUI.Models
 
         private bool IsMatch(ExcelCellDiff cell, string text, bool exactMatch, bool caseSensitive, bool useRegex)
         {
+            var cellSrcValue = GetEffectiveValue(cell, true);
+            var cellDstValue = GetEffectiveValue(cell, false);
+
             if (useRegex)
             {
                 // 正则要保留原文大小写语义，大小写不敏感交给 RegexOptions，
@@ -495,7 +542,7 @@ namespace ExcelMerge.GUI.Models
                 {
                     var options = caseSensitive ? RegexOptions.None : RegexOptions.IgnoreCase;
                     var regex = new Regex(text, options);
-                    return regex.IsMatch(cell.SrcCell.Value) || regex.IsMatch(cell.DstCell.Value);
+                    return regex.IsMatch(cellSrcValue) || regex.IsMatch(cellDstValue);
                 }
                 catch (ArgumentException)
                 {
@@ -504,14 +551,26 @@ namespace ExcelMerge.GUI.Models
                 }
             }
 
-            var srcValue = caseSensitive ? cell.SrcCell.Value : cell.SrcCell.Value.ToUpper();
-            var dstValue = caseSensitive ? cell.DstCell.Value : cell.DstCell.Value.ToUpper();
+            var srcValue = caseSensitive ? cellSrcValue : cellSrcValue.ToUpper();
+            var dstValue = caseSensitive ? cellDstValue : cellDstValue.ToUpper();
             var target = caseSensitive ? text : text.ToUpper();
 
             if (exactMatch)
                 return target == srcValue || target == dstValue;
 
             return srcValue.Contains(target) || dstValue.Contains(target);
+        }
+
+        private string GetEffectiveValue(ExcelCellDiff cell, bool source)
+        {
+            if (overlay != null)
+            {
+                CellPatch patch;
+                if (overlay.TryGetPatch(cell, out patch))
+                    return patch.Value;
+            }
+
+            return source ? cell.SrcCell.Value : cell.DstCell.Value;
         }
 
         public FastGridCellAddress GetNextMatchCell(FastGridCellAddress current, string text, bool exactMatch, bool caseSensitive, bool useRegex, bool onlyDiff)
@@ -600,16 +659,23 @@ namespace ExcelMerge.GUI.Models
         public void HideEqualRows()
         {
             rowIndexMap.Clear();
+            diffToVisualRow.Clear();
             var equalRows = new HashSet<int>();
             var originalIndex = 0;
             var index = 0;
 
             foreach (var r in SheetDiff.Rows)
             {
-                if (!r.Value.Cells.All(c => c.Value.Status == ExcelCellStatus.None))
-                    rowIndexMap.Add(index++, originalIndex);
+                if (IsRowModified(r.Value))
+                {
+                    rowIndexMap.Add(index, originalIndex);
+                    diffToVisualRow[originalIndex] = index;
+                    index++;
+                }
                 else
+                {
                     equalRows.Add(r.Key);
+                }
 
                 originalIndex++;
             }
@@ -622,11 +688,26 @@ namespace ExcelMerge.GUI.Models
             SetRowArrange(new HashSet<int>(), new HashSet<int>());
 
             rowIndexMap.Clear();
+            diffToVisualRow.Clear();
 
             // 恢复"显示相等行"时，大表仍需回到显示窗口（前 100 + 差异附近），
             // 否则全量 4 万+ 行会拖垮周视图/着色/行高同步。
             if (rowCount > 10000)
                 BuildDisplayWindow();
+        }
+
+        /// <summary>按 diff 行号局部失效一个格子（合并/撤销后调用）。</summary>
+        public void InvalidateDiffCell(int diffRow, int diffColumn)
+        {
+            // FastGridModelBase.InvalidateCell 接收的是 model/diff 行号；
+            // 隐藏行由 ModelToReal 返回 -1，自动变成 no-op。
+            InvalidateCell(diffRow, diffColumn);
+        }
+
+        /// <summary>按 diff 行号局部失效整行（行背景/行头随合并状态变化）。</summary>
+        public void InvalidateDiffRow(int diffRow)
+        {
+            InvalidateRow(diffRow);
         }
     }
 }

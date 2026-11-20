@@ -33,6 +33,23 @@ namespace ExcelMerge.GUI.Views
 
         private FastGridControl copyTargetGrid;
 
+        // P0 内存合并：所有合并动作先写入 patches，点“保存”时才落盘。
+        private MergeSession mergeSession;
+        private MergeOverlay mergeOverlay;
+        private readonly Dictionary<int, int> rowModifiedCounts = new Dictionary<int, int>();
+        private int mergeModifiedCellCount;
+        private int mergeModifiedRowCount;
+        private int mergeAddedRowCount;
+        private int mergeRemovedRowCount;
+        private DateTime? srcBaselineWriteTime;
+        private DateTime? dstBaselineWriteTime;
+
+        /// <summary>是否还有未保存的暂存合并（窗口关闭/重新对比前检查）。</summary>
+        public bool HasPendingMergeChanges
+        {
+            get { return mergeSession != null && mergeSession.HasChanges; }
+        }
+
         public DiffView()
         {
             InitializeComponent();
@@ -381,6 +398,21 @@ namespace ExcelMerge.GUI.Views
             ApplyDiff(ExcelDiffDirection.DstToSrc);
         }
 
+        private void SaveMergeButton_Click(object sender, RoutedEventArgs e)
+        {
+            SavePendingChanges(true);
+        }
+
+        private void UndoMergeButton_Click(object sender, RoutedEventArgs e)
+        {
+            UndoMerge();
+        }
+
+        private void RedoMergeButton_Click(object sender, RoutedEventArgs e)
+        {
+            RedoMerge();
+        }
+
         private void ApplyDiff(ExcelDiffDirection direction)
         {
             if (currentSheetDiff == null)
@@ -392,8 +424,6 @@ namespace ExcelMerge.GUI.Views
             var srcToDst = direction == ExcelDiffDirection.SrcToDst;
             var targetPath = srcToDst ? DstPathTextBox.Text : SrcPathTextBox.Text;
             var targetSheet = (srcToDst ? DstSheetCombobox.SelectedItem : SrcSheetCombobox.SelectedItem)?.ToString();
-
-            var applier = new ExcelDiffApplier();
 
             // ① 整列选中 → 只同步这些列（列优先于行级：拖选整列会顺带触到个别结构行）
             var colInfo = CollectSelectedColumns(direction);
@@ -407,129 +437,814 @@ namespace ExcelMerge.GUI.Views
 
             if (colInfo != null)
             {
-                var colNames = string.Join("、", colInfo.Item1.OrderBy(c => c).Select(c => DiffGridModel.GetExcelColumnLetter(c) + "列"));
-                var confirmCol = MessageBox.Show(
-                    string.Format("从 {0} 同步列 {1} 到 {2}。\n{3}\n\n目标文件: {4}",
-                        srcToDst ? "左侧" : "右侧", colNames, srcToDst ? "右侧" : "左侧",
-                        DescribeColumnOps(colInfo.Item1, direction), targetPath),
-                    "同步选中列", MessageBoxButton.YesNo, MessageBoxImage.Question);
-
-                if (confirmCol != MessageBoxResult.Yes)
-                    return;
-
-                var rc = applier.ApplyColumns(currentSheetDiff, targetPath, targetSheet, direction, colInfo.Item1);
-                MessageBox.Show(rc.Message, "应用结果", MessageBoxButton.OK,
-                    rc.IsSuccess ? MessageBoxImage.Information : MessageBoxImage.Error);
-
-                if (rc.IsSuccess)
-                    ExecuteDiff();
-
+                ApplyColumnsIntent(colInfo.Item1, direction, targetPath, targetSheet);
                 return;
             }
 
-            // ② 行级：选中整行 或 选中结构行(新增/删除行) → 只同步这些行
+            // 点结构列里的任意格 → 直接按整列同步（用户期望：空列点一格就同步整列）。
+            var structuralColumn = GetStructuralColumnForSelection(direction);
+            if (structuralColumn.HasValue)
+            {
+                ApplyColumnsIntent(
+                    new HashSet<int> { structuralColumn.Value }, direction, targetPath, targetSheet);
+                return;
+            }
+
+            // ② 行级：只有“整行选中”才走行同步；结构行里的单格不再自动升级为整行
             var rowInfo = CollectSelectedRowsAndMode(direction);
             if (rowInfo != null && rowInfo.Item2)
             {
-                var confirm = MessageBox.Show(
-                    string.Format("从 {0} 同步选中的 {1} 行到 {2}。\n{3}\n\n目标文件: {4}",
-                        srcToDst ? "左侧" : "右侧", rowInfo.Item1.Count, srcToDst ? "右侧" : "左侧",
-                        DescribeRowOperations(rowInfo.Item1, direction), targetPath),
-                    "同步选中行", MessageBoxButton.YesNo, MessageBoxImage.Question);
-
-                if (confirm != MessageBoxResult.Yes)
-                    return;
-
-                var r = applier.ApplyRows(currentSheetDiff, targetPath, targetSheet, direction, rowInfo.Item1);
-                MessageBox.Show(r.Message, "应用结果", MessageBoxButton.OK,
-                    r.IsSuccess ? MessageBoxImage.Information : MessageBoxImage.Error);
-
-                if (r.IsSuccess)
-                    ExecuteDiff();
-
+                ApplyRowsIntent(rowInfo.Item1, direction, targetPath, targetSheet);
                 return;
             }
 
-            // ③ 格子级：选中部分值差异格 → 只应用这些格
-            var selectedChanges = CollectSelectedCellChanges(direction);
-            if (selectedChanges != null && selectedChanges.Count > 0)
+            // ③ 格子级：选择只负责“选出受影响的 diff 单元格”，patch 由统一工厂生成
+            var selectedCells = SelectCellsFromSelection(direction).ToList();
+            var selectedPatches = mergeOverlay.CreateCellLevelPatches(
+                selectedCells, direction, currentSheetDiff);
+            if (selectedPatches.Count > 0)
             {
-                var confirm = MessageBox.Show(
-                    string.Format("从 {0} 应用选中的 {1} 个格子的值到 {2}。\n\n目标文件: {3}",
-                        srcToDst ? "左侧" : "右侧", selectedChanges.Count, srcToDst ? "右侧" : "左侧", targetPath),
-                    "应用选中格", MessageBoxButton.YesNo, MessageBoxImage.Question);
-
-                if (confirm != MessageBoxResult.Yes)
-                    return;
-
-                var r = applier.ApplyExplicit(targetPath, targetSheet, selectedChanges);
-                MessageBox.Show(r.Message, "应用结果", MessageBoxButton.OK,
-                    r.IsSuccess ? MessageBoxImage.Information : MessageBoxImage.Error);
-
-                if (r.IsSuccess)
-                    ExecuteDiff();
-
+                ApplyPatches(selectedPatches, "同步选中格");
                 return;
             }
 
             // 有选中但无法归类 → 提示而不是默默全量同步
             if (SrcDataGrid.SelectedCells.Any() || DstDataGrid.SelectedCells.Any())
             {
+                var hasStructuralSelection = selectedCells.Any(c =>
+                    c.Status == ExcelCellStatus.Added || c.Status == ExcelCellStatus.Removed);
                 MessageBox.Show(
-                    "当前选择无法识别为要同步的行/列/格子。\n\n操作方法：\n• 同步整列 → 点击该列列头\n• 同步整行 → 选中整行\n• 同步格子 → 选中值差异格\n再点 ← / →。\n\n若确需全量同步，请先取消所有选中。",
-                    "无法识别选择", MessageBoxButton.OK, MessageBoxImage.Information);
+                    hasStructuralSelection
+                        ? "选中的结构格无法单独落位：\n• 结构列：点击该列任意格即可同步整列；\n• 新增/删除行：目标行不存在时，请用整行同步插入/删除。"
+                        : "选中的格子已没有可合并的值差异。",
+                    "暂存合并", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 
-            // ③ 无选中：全量同步（含行列结构级）
-            var confirmAll = MessageBox.Show(
-                string.Format("从 {0} 应用全部差异到 {1}：\n{2}\n\n目标文件: {3}\n\n将覆盖目标文件中的对应格子/行列，确定继续？",
-                    srcToDst ? "左侧" : "右侧", srcToDst ? "右侧" : "左侧",
-                    DescribeFullDiff(direction), targetPath),
-                "应用全部差异", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-
-            if (confirmAll != MessageBoxResult.Yes)
-                return;
-
-            var result = applier.Apply(currentSheetDiff, targetPath, targetSheet, direction);
-
-            MessageBox.Show(result.Message, "应用结果", MessageBoxButton.OK,
-                result.IsSuccess ? MessageBoxImage.Information : MessageBoxImage.Error);
-
-            if (result.IsSuccess)
-                ExecuteDiff();
+            // ④ 无选中：全量同步
+            ApplyFullIntent(direction, targetPath, targetSheet);
         }
 
-        /// <summary>把源侧网格上选中的格子收集为待应用改动（只取 Modified 格）；无选中返回 null。</summary>
-        private List<CellChange> CollectSelectedCellChanges(ExcelDiffDirection direction)
+        /// <summary>列同步：纯值列直接生成 patch；含结构列/行增删则登记为一个待保存操作。</summary>
+        private void ApplyColumnsIntent(
+            HashSet<int> columns, ExcelDiffDirection direction, string targetPath, string targetSheet)
         {
-            var srcToDst = direction == ExcelDiffDirection.SrcToDst;
-            var sourceGrid = GetActiveSelectionGrid(direction);
-            var model = sourceGrid.Model as DiffGridModel;
+            var colNames = string.Join("、", columns.OrderBy(c => c).Select(c => DiffGridModel.GetExcelColumnLetter(c) + "列"));
+            var description = "同步列 " + colNames;
 
-            var changes = new List<CellChange>();
-            foreach (var address in sourceGrid.SelectedCells)
+            if (ColumnsAreValueOnly(columns))
             {
-                var cellDiff = model?.GetCellDiffForVisualAddress(address);
-                if (cellDiff == null)
-                    continue;
+                var patches = mergeOverlay.CreateValuePatches(SelectCellsForColumns(columns), direction);
+                if (patches.Count == 0)
+                {
+                    MessageBox.Show("该列没有可暂存的值差异。", "暂存合并", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
 
-                // 只有值差异格(Modified)在目标侧有真实落点；结构级(Added/Removed)不适用格子应用
-                if (cellDiff.Status != ExcelCellStatus.Modified)
-                    continue;
-
-                changes.Add(srcToDst
-                    ? new CellChange(
-                          cellDiff.DstCell.OriginalRowIndex,
-                          cellDiff.DstCell.OriginalColumnIndex,
-                          cellDiff.SrcCell.Value)
-                    : new CellChange(
-                          cellDiff.SrcCell.OriginalRowIndex,
-                          cellDiff.SrcCell.OriginalColumnIndex,
-                          cellDiff.DstCell.Value));
+                ApplyPatches(patches, description);
+                return;
             }
 
-            return changes.Count == 0 ? null : changes;
+            var preview = mergeOverlay.CreatePreviewPatches(SelectCellsForColumns(columns), direction);
+            QueuePendingApply(new PendingApply(
+                MergeApplyScope.Columns, direction, columns,
+                targetPath, targetSheet, description, currentSheetDiff, preview));
+        }
+
+        /// <summary>行同步：纯值行直接生成 patch；含新增/删除行或结构列则登记为一个待保存操作。</summary>
+        private void ApplyRowsIntent(
+            HashSet<int> rows, ExcelDiffDirection direction, string targetPath, string targetSheet)
+        {
+            var description = string.Format("同步 {0} 行", rows.Count);
+
+            if (!HasStructuralChanges(rows))
+            {
+                var patches = mergeOverlay.CreateValuePatches(SelectCellsForRows(rows), direction);
+                if (patches.Count == 0)
+                {
+                    MessageBox.Show("选中的行已没有可合并的值差异。", "暂存合并", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+
+                ApplyPatches(patches, description);
+                return;
+            }
+
+            var preview = mergeOverlay.CreatePreviewPatches(SelectCellsForRows(rows), direction);
+            QueuePendingApply(new PendingApply(
+                MergeApplyScope.Rows, direction, rows,
+                targetPath, targetSheet, description, currentSheetDiff, preview));
+        }
+
+        /// <summary>全量同步：纯值差异生成 patch；含行列结构则登记为一个待保存操作。</summary>
+        private void ApplyFullIntent(
+            ExcelDiffDirection direction, string targetPath, string targetSheet)
+        {
+            if (!HasAnyStructuralDiff())
+            {
+                var patches = mergeOverlay.CreateValuePatches(SelectAllCells(), direction);
+                if (patches.Count == 0)
+                {
+                    MessageBox.Show("没有可暂存的值差异。", "暂存合并", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+
+                ApplyPatches(patches, "同步全部值差异");
+                return;
+            }
+
+            var preview = mergeOverlay.CreatePreviewPatches(SelectAllCells(), direction);
+            QueuePendingApply(new PendingApply(
+                MergeApplyScope.Full, direction, null,
+                targetPath, targetSheet, "同步全部差异（含结构）", currentSheetDiff, preview));
+        }
+
+        /// <summary>选择器：当前网格选中的 diff 单元格。只选格，不生成 patch。</summary>
+        private IEnumerable<ExcelCellDiff> SelectCellsFromSelection(ExcelDiffDirection direction)
+        {
+            var sourceGrid = GetActiveSelectionGrid(direction);
+            var model = sourceGrid.Model as DiffGridModel;
+            if (model == null)
+                yield break;
+
+            foreach (var address in sourceGrid.SelectedCells)
+            {
+                var cell = model.GetCellDiffForVisualAddress(address);
+                if (cell != null)
+                    yield return cell;
+            }
+        }
+
+        private IEnumerable<ExcelCellDiff> SelectCellsForRows(HashSet<int> diffRowIndexes)
+        {
+            if (currentSheetDiff == null)
+                yield break;
+
+            foreach (var idx in diffRowIndexes)
+            {
+                ExcelRowDiff row;
+                if (!currentSheetDiff.Rows.TryGetValue(idx, out row))
+                    continue;
+
+                foreach (var cell in row.Cells.Values)
+                    yield return cell;
+            }
+        }
+
+        private IEnumerable<ExcelCellDiff> SelectCellsForColumns(HashSet<int> columns)
+        {
+            if (currentSheetDiff == null)
+                yield break;
+
+            foreach (var row in currentSheetDiff.Rows.Values)
+            {
+                foreach (var pair in row.Cells)
+                {
+                    if (columns.Contains(pair.Key))
+                        yield return pair.Value;
+                }
+            }
+        }
+
+        private IEnumerable<ExcelCellDiff> SelectAllCells()
+        {
+            if (currentSheetDiff == null)
+                yield break;
+
+            foreach (var row in currentSheetDiff.Rows.Values)
+            {
+                foreach (var cell in row.Cells.Values)
+                    yield return cell;
+            }
+        }
+
+        /// <summary>选中的列是否只包含可安全用值 patch 表达的内容。</summary>
+        private bool ColumnsAreValueOnly(HashSet<int> columns)
+        {
+            if (currentSheetDiff == null || currentSheetDiff.ColumnStatusMap == null)
+                return false;
+
+            foreach (var col in columns)
+            {
+                ExcelColumnStatus status;
+                if (!currentSheetDiff.ColumnStatusMap.TryGetValue(col, out status) ||
+                    status != ExcelColumnStatus.None)
+                    return false;
+            }
+
+            foreach (var row in currentSheetDiff.Rows.Values)
+            {
+                if (row.IsAdded() || row.IsRemoved())
+                    return false;
+
+                foreach (var col in columns)
+                {
+                    ExcelCellDiff cell;
+                    if (row.Cells.TryGetValue(col, out cell) &&
+                        (cell.Status == ExcelCellStatus.Added || cell.Status == ExcelCellStatus.Removed))
+                        return false;
+                }
+            }
+
+            return true;
+        }
+
+        private bool HasStructuralChanges(HashSet<int> diffRowIndexes)
+        {
+            if (currentSheetDiff == null)
+                return true;
+
+            foreach (var idx in diffRowIndexes)
+            {
+                ExcelRowDiff row;
+                if (!currentSheetDiff.Rows.TryGetValue(idx, out row))
+                    continue;
+
+                if (row.IsAdded() || row.IsRemoved())
+                    return true;
+
+                foreach (var cell in row.Cells.Values)
+                {
+                    if (cell.Status == ExcelCellStatus.Added || cell.Status == ExcelCellStatus.Removed)
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
+        private bool HasAnyStructuralDiff()
+        {
+            if (currentSheetDiff == null)
+                return true;
+
+            if (currentSheetDiff.ColumnStatusMap != null)
+            {
+                foreach (var status in currentSheetDiff.ColumnStatusMap.Values)
+                {
+                    if (status != ExcelColumnStatus.None)
+                        return true;
+                }
+            }
+
+            foreach (var row in currentSheetDiff.Rows.Values)
+            {
+                if (row.IsAdded() || row.IsRemoved())
+                    return true;
+
+                foreach (var cell in row.Cells.Values)
+                {
+                    if (cell.Status == ExcelCellStatus.Added || cell.Status == ExcelCellStatus.Removed)
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static DateTime? TryGetWriteTimeUtc(string path)
+        {
+            try
+            {
+                return File.Exists(path) ? File.GetLastWriteTimeUtc(path) : (DateTime?)null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private void ApplyPatches(List<CellPatch> patches, string description)
+        {
+            if (mergeSession == null || patches == null || patches.Count == 0)
+            {
+                MessageBox.Show("没有可合并的差异。", "暂存合并", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            var targetPath = patches[0].Key.TargetFile;
+            var confirm = MessageBox.Show(
+                string.Format("将 {0} 个差异格暂存到内存（{1}）。\n目标文件: {2}\n\n点击“保存”后才会写入文件；可用“撤销”移除。",
+                    patches.Count, description, targetPath),
+                "暂存合并", MessageBoxButton.YesNo, MessageBoxImage.Question);
+
+            if (confirm != MessageBoxResult.Yes)
+                return;
+
+            var action = mergeSession.Apply(patches, description);
+            UpdateMergeStats(action.Command, 1);
+            InvalidateMergeCommand(action.Command);
+            RefreshMergeUi();
+        }
+
+        /// <summary>
+        /// 结构级同步只登记为一个待保存操作（不拆成逐格 patch），
+        /// 保存时才调用 ExcelDiffApplier 真正写盘；撤销会把它从会话中移除。
+        /// </summary>
+        private void QueuePendingApply(PendingApply apply)
+        {
+            if (mergeSession == null || apply == null)
+                return;
+
+            // 允许多次暂存同一目标/方向/范围的结构同步；保存时合并成一次 applier 调用。
+            foreach (var existing in mergeSession.PendingApplies)
+            {
+                var sameTarget =
+                    string.Equals(existing.TargetFile, apply.TargetFile, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(existing.TargetSheet, apply.TargetSheet, StringComparison.OrdinalIgnoreCase);
+                var sameIntent = existing.Direction == apply.Direction && existing.Scope == apply.Scope;
+
+                if (!sameTarget || !sameIntent || apply.Scope == MergeApplyScope.Full)
+                {
+                    MessageBox.Show(
+                        "暂存的结构同步必须保持同一目标、同一方向、同一范围；全量同步一次只能暂存一个。\n\n请先点击“保存”或撤销已有暂存。",
+                        "暂存结构同步", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+            }
+
+            apply = FilterNewPreviewPatches(apply);
+
+            var confirm = MessageBox.Show(
+                "该同步包含新增/删除行列，将先暂存为待保存操作。\n" + apply.Description +
+                "\n目标文件: " + apply.TargetFile +
+                "\n\n值差异会立即预览；行列增删保存后才生效；可用“撤销”移除。",
+                "暂存结构同步", MessageBoxButton.YesNo, MessageBoxImage.Question);
+
+            if (confirm != MessageBoxResult.Yes)
+                return;
+
+            mergeSession.QueueApply(apply);
+
+            var previewCommand = CreatePreviewCommand(apply);
+            UpdateMergeStats(previewCommand, 1);
+            InvalidateMergeCommand(previewCommand);
+            RefreshMergeUi();
+        }
+
+        private static MergeCommand CreatePreviewCommand(PendingApply apply)
+        {
+            var command = new MergeCommand(apply.Description);
+            foreach (var patch in apply.PreviewPatches)
+                command.Edits.Add(new CellEdit(patch.Key, null, patch));
+
+            return command;
+        }
+
+        /// <summary>多次结构同步时，已被前一次预览覆盖的格子不再重复计数。</summary>
+        private PendingApply FilterNewPreviewPatches(PendingApply apply)
+        {
+            if (apply.PreviewPatches.Count == 0)
+                return apply;
+
+            var filtered = new List<CellPatch>();
+            foreach (var patch in apply.PreviewPatches)
+            {
+                CellPatch existing;
+                if (!mergeSession.TryGetPatch(patch.Key, out existing))
+                    filtered.Add(patch);
+            }
+
+            if (filtered.Count == apply.PreviewPatches.Count)
+                return apply;
+
+            return new PendingApply(
+                apply.Scope,
+                apply.Direction,
+                apply.Indices,
+                apply.TargetFile,
+                apply.TargetSheet,
+                apply.Description,
+                apply.Diff,
+                filtered);
+        }
+
+        /// <summary>把当前会话写盘；值 patch 与结构待保存操作二选一（同时存在会被入口阻止）。</summary>
+        private bool SavePendingChanges(bool refreshAfterSave, bool confirm = true)
+        {
+            if (mergeSession == null || !mergeSession.HasChanges)
+                return true;
+
+            if (confirm && !ConfirmSave())
+                return false;
+
+            if (!ConfirmAllTargetsUnchanged())
+                return false;
+
+            var applies = mergeSession.PendingApplies.ToList();
+            var allPatches = mergeSession.Patches.ToList();
+
+            // 列同步会把缺失行一并插入；与该目标上的单格 patch 合并到同一次 applier 调用，
+            // 否则列同步会按旧 diff 再插一行，导致单格行重复/移位。
+            var columnApplyDirections = new HashSet<ExcelDiffDirection>();
+            var fullApplyDirections = new HashSet<ExcelDiffDirection>();
+            var rowApplyIndices = new Dictionary<ExcelDiffDirection, HashSet<int>>();
+
+            foreach (var apply in applies)
+            {
+                switch (apply.Scope)
+                {
+                    case MergeApplyScope.Columns:
+                        columnApplyDirections.Add(apply.Direction);
+                        break;
+                    case MergeApplyScope.Full:
+                        fullApplyDirections.Add(apply.Direction);
+                        break;
+                    case MergeApplyScope.Rows:
+                        HashSet<int> rowSet;
+                        if (!rowApplyIndices.TryGetValue(apply.Direction, out rowSet))
+                        {
+                            rowSet = new HashSet<int>();
+                            rowApplyIndices[apply.Direction] = rowSet;
+                        }
+
+                        foreach (var index in apply.Indices)
+                            rowSet.Add(index);
+                        break;
+                }
+            }
+
+            var standalonePatches = allPatches
+                .Where(p =>
+                {
+                    if (columnApplyDirections.Contains(p.Direction) ||
+                        fullApplyDirections.Contains(p.Direction))
+                        return false;
+
+                    HashSet<int> rowSet;
+                    if (rowApplyIndices.TryGetValue(p.Direction, out rowSet) &&
+                        rowSet.Contains(p.DiffRowIndex))
+                        return false;
+
+                    return true;
+                })
+                .ToList();
+
+            if (standalonePatches.Count > 0 && !ApplyPatchesToDisk(standalonePatches))
+                return false;
+
+            if (applies.Count > 0 && !ApplyPendingAppliesToDisk())
+                return false;
+
+            mergeSession.Clear();
+            RefreshMergeUi();
+
+            if (refreshAfterSave)
+                ExecuteDiff();
+
+            return true;
+        }
+
+        private bool ConfirmSave()
+        {
+            var lines = new List<string>();
+            if (mergeSession.HasPatchChanges)
+            {
+                lines.AddRange(mergeSession.Patches
+                    .GroupBy(p => new { p.Key.TargetFile, p.Key.SheetName })
+                    .Select(g => string.Format(
+                        "值: {0} [{1}]: {2} 个", g.Key.TargetFile, g.Key.SheetName, g.Count())));
+            }
+
+            if (mergeSession.HasPendingApply)
+            {
+                lines.AddRange(mergeSession.PendingApplies
+                    .Select(a => "结构: " + a.Description + " → " + a.TargetFile));
+            }
+
+            var answer = MessageBox.Show(
+                "将按“先值、后结构”的顺序写入：\n" + string.Join("\n", lines) +
+                "\n\n保存后会重新对比。",
+                "保存合并", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            return answer == MessageBoxResult.Yes;
+        }
+
+        /// <summary>所有目标文件只在写盘前检查一次，避免前一次写入把自己的时间戳当成外部修改。</summary>
+        private bool ConfirmAllTargetsUnchanged()
+        {
+            var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (mergeSession.HasPatchChanges)
+            {
+                foreach (var patch in mergeSession.Patches)
+                    targets.Add(patch.Key.TargetFile);
+            }
+
+            if (mergeSession.HasPendingApply)
+            {
+                foreach (var apply in mergeSession.PendingApplies)
+                    targets.Add(apply.TargetFile);
+            }
+
+            foreach (var target in targets)
+            {
+                if (!ConfirmTargetUnchanged(target))
+                    return false;
+            }
+
+            return true;
+        }
+
+        private bool ApplyPatchesToDisk(IList<CellPatch> patches)
+        {
+            var groups = patches
+                .GroupBy(p => new { p.Key.TargetFile, p.Key.SheetName })
+                .ToList();
+
+            var applier = new ExcelDiffApplier();
+            foreach (var group in groups)
+            {
+                var normal = group.Where(p => !p.InsertRowIfMissing).ToList();
+                if (normal.Count > 0)
+                {
+                    var changes = normal
+                        .Select(p => new CellChange(p.TargetRow, p.TargetColumn, p.Value))
+                        .ToList();
+
+                    var result = applier.ApplyExplicit(group.Key.TargetFile, group.Key.SheetName, changes);
+                    if (!result.IsSuccess)
+                    {
+                        MessageBox.Show(result.Message, "保存失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                        return false;
+                    }
+                }
+
+                var inserts = group.Where(p => p.InsertRowIfMissing).ToList();
+                if (inserts.Count > 0)
+                {
+                    var direction = string.Equals(
+                        group.Key.TargetFile, DstPathTextBox.Text, StringComparison.OrdinalIgnoreCase)
+                        ? ExcelDiffDirection.SrcToDst
+                        : ExcelDiffDirection.DstToSrc;
+
+                    var cellChanges = inserts
+                        .Select(p => new CellOnlyChange(p.DiffRowIndex, p.DiffColumnIndex, p.Value))
+                        .ToList();
+
+                    var insertResult = applier.ApplyCellOnlyChanges(
+                        currentSheetDiff, group.Key.TargetFile, group.Key.SheetName, direction, cellChanges);
+
+                    if (!insertResult.IsSuccess)
+                    {
+                        MessageBox.Show(insertResult.Message, "保存失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        private bool ApplyPendingAppliesToDisk()
+        {
+            var applies = mergeSession.PendingApplies.ToList();
+            if (applies.Count == 0)
+                return true;
+
+            // 同一目标/方向/范围的多次暂存合并成一次 applier 调用。
+            var first = applies[0];
+            var indices = applies.SelectMany(a => a.Indices).Distinct().ToList();
+
+            var cellChanges = mergeSession.Patches
+                .Where(p => p.Direction == first.Direction)
+                .Select(p => new CellOnlyChange(p.DiffRowIndex, p.DiffColumnIndex, p.Value))
+                .ToList();
+
+            var applier = new ExcelDiffApplier();
+            ExcelApplyResult result;
+            switch (first.Scope)
+            {
+                case MergeApplyScope.Rows:
+                    result = applier.ApplyRows(
+                        first.Diff, first.TargetFile, first.TargetSheet, first.Direction, indices);
+                    break;
+                case MergeApplyScope.Columns:
+                    result = applier.ApplyColumns(
+                        first.Diff, first.TargetFile, first.TargetSheet, first.Direction, indices, cellChanges);
+                    break;
+                default:
+                    result = applier.Apply(
+                        first.Diff, first.TargetFile, first.TargetSheet, first.Direction);
+                    break;
+            }
+
+            if (!result.IsSuccess)
+            {
+                MessageBox.Show(result.Message, "保存失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>对比后被外部修改过，旧坐标可能已经错位；写入前明确提示。</summary>
+        private bool ConfirmTargetUnchanged(string targetFile)
+        {
+            var baseline = string.Equals(targetFile, SrcPathTextBox.Text, StringComparison.OrdinalIgnoreCase)
+                ? srcBaselineWriteTime
+                : string.Equals(targetFile, DstPathTextBox.Text, StringComparison.OrdinalIgnoreCase)
+                    ? dstBaselineWriteTime
+                    : null;
+            var current = TryGetWriteTimeUtc(targetFile);
+
+            if (baseline.HasValue && current.HasValue && baseline.Value != current.Value)
+            {
+                var answer = MessageBox.Show(
+                    "目标文件在对比后被外部修改过：\n" + targetFile +
+                    "\n\n继续保存可能按旧坐标写入。是否仍然继续？",
+                    "文件已变化", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                return answer == MessageBoxResult.Yes;
+            }
+
+            return true;
+        }
+
+        /// <summary>窗口关闭时调用：不再弹保存确认（关闭流程已确认），保存失败则取消关闭。</summary>
+        public bool SavePendingMergeChangesForClose()
+        {
+            return SavePendingChanges(false, false);
+        }
+
+        private void UndoMerge()
+        {
+            if (mergeSession == null)
+                return;
+
+            var action = mergeSession.Undo();
+            if (action == null)
+                return;
+
+            if (action.Kind == MergeActionKind.Patches)
+            {
+                UpdateMergeStats(action.Command, -1);
+                InvalidateMergeCommand(action.Command);
+            }
+            else
+            {
+                var previewCommand = CreatePreviewCommand(action.Apply);
+                UpdateMergeStats(previewCommand, -1);
+                InvalidateMergeCommand(previewCommand);
+            }
+
+            RefreshMergeUi();
+        }
+
+        private void RedoMerge()
+        {
+            if (mergeSession == null)
+                return;
+
+            var action = mergeSession.Redo();
+            if (action == null)
+                return;
+
+            if (action.Kind == MergeActionKind.Patches)
+            {
+                UpdateMergeStats(action.Command, 1);
+                InvalidateMergeCommand(action.Command);
+            }
+            else
+            {
+                var previewCommand = CreatePreviewCommand(action.Apply);
+                UpdateMergeStats(previewCommand, 1);
+                InvalidateMergeCommand(previewCommand);
+            }
+
+            RefreshMergeUi();
+        }
+
+        /// <summary>增量更新“修改格/修改行”计数；sign=+1 应用/重做，-1 撤销。</summary>
+        private void UpdateMergeStats(MergeCommand command, int sign)
+        {
+            if (command == null)
+                return;
+
+            foreach (var edit in command.Edits)
+            {
+                // 同一格被重复 patch 时，只有第一次解决/最后一次恢复影响计数。
+                if (edit.Before != null)
+                    continue;
+
+                if (edit.After.OriginalStatus == ExcelCellStatus.None ||
+                    edit.After.Status != ExcelCellStatus.None)
+                    continue;
+
+                var row = edit.After.DiffRowIndex;
+                int count;
+                if (!rowModifiedCounts.TryGetValue(row, out count))
+                    continue;
+
+                if (sign > 0)
+                {
+                    if (count <= 0)
+                        continue;
+
+                    rowModifiedCounts[row] = count - 1;
+                    if (mergeModifiedCellCount > 0)
+                        mergeModifiedCellCount--;
+                    if (count == 1 && mergeModifiedRowCount > 0)
+                        mergeModifiedRowCount--;
+                }
+                else
+                {
+                    rowModifiedCounts[row] = count + 1;
+                    mergeModifiedCellCount++;
+                    if (count == 0)
+                        mergeModifiedRowCount++;
+                }
+            }
+
+            UpdateViewModelSummary();
+        }
+
+        private void RebuildMergeStats(ExcelSheetDiff diff, ExcelSheetDiffSummary summary)
+        {
+            rowModifiedCounts.Clear();
+            mergeModifiedCellCount = summary.ModifiedCellCount;
+            mergeModifiedRowCount = summary.ModifiedRowCount;
+            mergeAddedRowCount = summary.AddedRowCount;
+            mergeRemovedRowCount = summary.RemovedRowCount;
+
+            foreach (var pair in diff.Rows)
+                rowModifiedCounts[pair.Key] = pair.Value.ModifiedCellCount;
+
+            UpdateViewModelSummary();
+        }
+
+        private void UpdateViewModelSummary()
+        {
+            var vm = GetViewModel();
+            if (vm == null)
+                return;
+
+            vm.UpdateDiffSummary(new ExcelSheetDiffSummary
+            {
+                ModifiedCellCount = mergeModifiedCellCount,
+                ModifiedRowCount = mergeModifiedRowCount,
+                AddedRowCount = mergeAddedRowCount,
+                RemovedRowCount = mergeRemovedRowCount,
+            });
+        }
+
+        private void InvalidateMergeCommand(MergeCommand command)
+        {
+            var srcModel = SrcDataGrid.Model as DiffGridModel;
+            var dstModel = DstDataGrid.Model as DiffGridModel;
+
+            foreach (var edit in command.Edits)
+            {
+                var row = edit.After.DiffRowIndex;
+                var column = edit.After.DiffColumnIndex;
+
+                if (srcModel != null)
+                {
+                    srcModel.InvalidateDiffCell(row, column);
+                    srcModel.InvalidateDiffRow(row);
+                }
+
+                if (dstModel != null)
+                {
+                    dstModel.InvalidateDiffCell(row, column);
+                    dstModel.InvalidateDiffRow(row);
+                }
+            }
+        }
+
+        private void RefreshMergeUi()
+        {
+            var vm = GetViewModel();
+            if (vm == null)
+                return;
+
+            if (mergeSession == null)
+                vm.UpdateMergeState(false, false, false, 0);
+            else
+                vm.UpdateMergeState(
+                    mergeSession.CanUndo,
+                    mergeSession.CanRedo,
+                    mergeSession.HasChanges,
+                    mergeSession.Count);
+        }
+
+        /// <summary>重新对比前处理暂存改动：保存 / 丢弃 / 取消。</summary>
+        private bool ConfirmContinueWithPendingChanges()
+        {
+            if (mergeSession == null || !mergeSession.HasChanges)
+                return true;
+
+            var result = MessageBox.Show(
+                string.Format("当前有 {0} 个未保存的合并改动。\n\n是：先保存\n否：丢弃改动\n取消：返回",
+                    mergeSession.Count),
+                "未保存的合并", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
+
+            if (result == MessageBoxResult.Cancel)
+                return false;
+
+            if (result == MessageBoxResult.Yes)
+                return SavePendingChanges(false, false);
+
+            mergeSession.Clear();
+            RefreshMergeUi();
+            return true;
         }
 
         /// <summary>
@@ -539,7 +1254,6 @@ namespace ExcelMerge.GUI.Views
         /// </summary>
         private Tuple<HashSet<int>, bool> CollectSelectedRowsAndMode(ExcelDiffDirection direction)
         {
-            var srcToDst = direction == ExcelDiffDirection.SrcToDst;
             var grid = GetActiveSelectionGrid(direction);
             var model = grid.Model as DiffGridModel;
             if (model == null)
@@ -556,17 +1270,79 @@ namespace ExcelMerge.GUI.Views
 
                 rowIndexes.Add(diffIndex);
 
-                ExcelRowDiff rowDiff;
-                if (!currentSheetDiff.Rows.TryGetValue(diffIndex, out rowDiff))
-                    continue;
-
-                var isStructural = rowDiff.Cells.Count > 0 && (rowDiff.IsAdded() || rowDiff.IsRemoved());
-                var fullRow = group.Count() >= model.ColumnCount;
-                if (isStructural || fullRow)
+                // 只有“整行选中”才算行意图；结构行里的单格不再自动升级为整行。
+                if (group.Count() >= model.ColumnCount)
                     rowLevel = true;
             }
 
             return rowIndexes.Count == 0 ? null : Tuple.Create(rowIndexes, rowLevel);
+        }
+
+        /// <summary>
+        /// 点“空列”里的任意格 → 整列意图。空列包括：
+        ///   - ColumnStatusMap 标记的结构列（Inserted/Deleted）；
+        ///   - 一侧整列为空、另一侧有值的列。
+        /// 只在“选中格全部落在同一个列”时生效。
+        /// </summary>
+        private int? GetStructuralColumnForSelection(ExcelDiffDirection direction)
+        {
+            if (currentSheetDiff == null)
+                return null;
+
+            var grid = GetActiveSelectionGrid(direction);
+            var cells = grid.SelectedCells
+                .Where(c => c.Column.HasValue)
+                .ToList();
+
+            if (cells.Count == 0)
+                return null;
+
+            var columns = cells.Select(c => c.Column.Value).Distinct().ToList();
+            if (columns.Count != 1)
+                return null;
+
+            var column = columns[0];
+            ExcelColumnStatus status;
+            var structural = currentSheetDiff.ColumnStatusMap != null &&
+                currentSheetDiff.ColumnStatusMap.TryGetValue(column, out status) &&
+                status != ExcelColumnStatus.None;
+
+            if (structural || IsEmptyColumnOnOneSide(column))
+                return column;
+
+            return null;
+        }
+
+        /// <summary>该列是否一侧全空、另一侧有值（用户所说的“空列”）。</summary>
+        private bool IsEmptyColumnOnOneSide(int column)
+        {
+            if (currentSheetDiff == null)
+                return false;
+
+            var srcHasValue = false;
+            var dstHasValue = false;
+
+            foreach (var row in currentSheetDiff.Rows.Values)
+            {
+                ExcelCellDiff cell;
+                if (!row.Cells.TryGetValue(column, out cell))
+                    continue;
+
+                if (HasCellValue(cell.SrcCell))
+                    srcHasValue = true;
+                if (HasCellValue(cell.DstCell))
+                    dstHasValue = true;
+
+                if (srcHasValue && dstHasValue)
+                    return false;
+            }
+
+            return srcHasValue != dstHasValue;
+        }
+
+        private static bool HasCellValue(ExcelCell cell)
+        {
+            return cell != null && !cell.IsSynthetic && !string.IsNullOrEmpty(cell.Value);
         }
 
         /// <summary>
@@ -653,26 +1429,8 @@ namespace ExcelMerge.GUI.Views
             var srcToDst = direction == ExcelDiffDirection.SrcToDst;
             var targetPath = srcToDst ? DstPathTextBox.Text : SrcPathTextBox.Text;
             var targetSheet = (srcToDst ? DstSheetCombobox.SelectedItem : SrcSheetCombobox.SelectedItem)?.ToString();
-            var alignedCol = col.Value;
 
-            var model = grid.Model as DiffGridModel;
-            var colName = DiffGridModel.GetExcelColumnLetter(alignedCol) + "列";
-
-            var msg = string.Format("从 {0} 同步列 “{1}” 到 {2}。\n{3}\n\n目标文件: {4}",
-                srcToDst ? "左侧" : "右侧", colName,
-                srcToDst ? "右侧" : "左侧",
-                DescribeColumnOps(new HashSet<int> { alignedCol }, direction), targetPath);
-
-            if (MessageBox.Show(msg, "同步本列", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
-                return;
-
-            var applier = new ExcelDiffApplier();
-            var r = applier.ApplyColumns(currentSheetDiff, targetPath, targetSheet, direction, new List<int> { alignedCol });
-            MessageBox.Show(r.Message, "应用结果", MessageBoxButton.OK,
-                r.IsSuccess ? MessageBoxImage.Information : MessageBoxImage.Error);
-
-            if (r.IsSuccess)
-                ExecuteDiff();
+            ApplyColumnsIntent(new HashSet<int> { col.Value }, direction, targetPath, targetSheet);
         }
 
         /// <summary>列的同步摘要（"同步本列/整列"确认弹窗用，不展示数据明细）。</summary>
@@ -902,6 +1660,10 @@ namespace ExcelMerge.GUI.Views
             if (!File.Exists(SrcPathTextBox.Text) || !File.Exists(DstPathTextBox.Text))
                 return;
 
+            // 重新对比/切换 Sheet 会替换当前 diff 与会话；有暂存 patch 时先确认。
+            if (!ConfirmContinueWithPendingChanges())
+                return;
+
             var args = new DiffViewEventArgs<FastGridControl>(null, container, TargetType.First);
             DataGridEventDispatcher.Instance.DispatchPreExecuteDiffEvent(args);
 
@@ -1002,8 +1764,21 @@ namespace ExcelMerge.GUI.Views
             diffConfig.SrcSheetIndex = SrcSheetCombobox.SelectedIndex;
             diffConfig.DstSheetIndex = DstSheetCombobox.SelectedIndex;
 
-            SrcDataGrid.Model = new DiffGridModel(diff, DiffType.Source);
-            DstDataGrid.Model = new DiffGridModel(diff, DiffType.Dest);
+            // 每次新 diff 建立独立的内存合并会话；保存前不产生任何磁盘 I/O。
+            mergeSession = new MergeSession();
+            mergeOverlay = new MergeOverlay(
+                mergeSession,
+                SrcPathTextBox.Text,
+                diff.SrcSheet.Name,
+                DstPathTextBox.Text,
+                diff.DstSheet.Name);
+
+            SrcDataGrid.Model = new DiffGridModel(diff, DiffType.Source, mergeOverlay);
+            DstDataGrid.Model = new DiffGridModel(diff, DiffType.Dest, mergeOverlay);
+
+            // 记录对比时的文件时间，保存前检测外部修改。
+            srcBaselineWriteTime = TryGetWriteTimeUtc(SrcPathTextBox.Text);
+            dstBaselineWriteTime = TryGetWriteTimeUtc(DstPathTextBox.Text);
 
             args = new DiffViewEventArgs<FastGridControl>(SrcDataGrid, container);
             DataGridEventDispatcher.Instance.DispatchFileSettingUpdateEvent(args, srcFileSetting);
@@ -1016,7 +1791,8 @@ namespace ExcelMerge.GUI.Views
             DataGridEventDispatcher.Instance.DispatchPostExecuteDiffEvent(args);
 
             var summary = diff.CreateSummary();
-            GetViewModel().UpdateDiffSummary(summary);
+            RebuildMergeStats(diff, summary);
+            RefreshMergeUi();
 
             if (!App.Instance.KeepFileHistory)
                 App.Instance.UpdateRecentFiles(SrcPathTextBox.Text, DstPathTextBox.Text);

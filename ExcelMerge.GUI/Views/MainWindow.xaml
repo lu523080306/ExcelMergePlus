@@ -15,6 +15,7 @@
         Width="{Binding Source={x:Static SystemParameters.PrimaryScreenWidth}, Converter={vc:PercentageConverter}, ConverterParameter='0.8'}" 
         Icon="/ExcelMerge.GUI;component/app.ico"
         KeyDown="Window_KeyDown"
+        Closing="Window_Closing"
         >
 
     <Window.Resources>
@@ -129,7 +130,7 @@
             </MenuItem>
         </Menu>
 
-        <ContentControl Content="{Binding Content}" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"/>
+        <ContentControl x:Name="MainContent" Content="{Binding Content}" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"/>
 
         <GridSplitter x:Name="ConsoleGridSplitter" ResizeDirection="Rows" Grid.Column="1" Grid.ColumnSpan="2" Grid.Row="2" Width="Auto" Height="5" 
                       HorizontalAlignment="Stretch"  VerticalAlignment="Stretch"  Margin="0"
