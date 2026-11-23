@@ -57,6 +57,12 @@ namespace ExcelMerge
             return sheet;
         }
 
+        /// <summary>供流式读取器使用：从已构造的 ExcelRow 序列生成工作表并应用读取配置。</summary>
+        internal static ExcelSheet CreateFromRows(IEnumerable<ExcelRow> rows, ExcelSheetReadConfig config)
+        {
+            return CreateSheet(rows, config);
+        }
+
         public void TrimFirstBlankRows()
         {
             var rows = new SortedDictionary<int, ExcelRow>();

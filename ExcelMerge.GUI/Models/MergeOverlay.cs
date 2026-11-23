@@ -39,8 +39,8 @@ namespace ExcelMerge.GUI.Models
         public bool TryGetPatch(ExcelCellDiff cellDiff, out CellPatch patch)
         {
             patch = null;
-            // 没有暂存改动时完全跳过 Key 构造，避免给每次渲染增加开销。
-            if (session == null || !session.HasChanges || cellDiff == null)
+            // 已保存基线也要参与显示；HasChanges 只表示“待保存”。
+            if (session == null || !session.HasDisplayPatches || cellDiff == null)
                 return false;
 
             CellKey key;

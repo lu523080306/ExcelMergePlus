@@ -880,17 +880,68 @@ namespace ExcelMerge.GUI.Views
                 })
                 .ToList();
 
-            if (standalonePatches.Count > 0 && !ApplyPatchesToDisk(standalonePatches))
+            // 单格行插入也是结构变化，必须重读；纯值 patch 可以留在内存里当新基线。
+            var hasStructuralPatches = allPatches.Any(p => p.InsertRowIfMissing);
+            var hasStructureSave = applies.Count > 0 || hasStructuralPatches;
+
+            // 写入涉及打开/序列化完整目标工作簿，放到后台并把进度窗口显示出来，
+            // 避免保存时 UI 线程无响应。
+            string applyError = null;
+            try
+            {
+                ProgressWindow.DoWorkWithModal(progress =>
+                {
+                    progress.Report("正在写入...");
+
+                    if (standalonePatches.Count > 0)
+                    {
+                        if (!ApplyPatchesToDisk(standalonePatches, out applyError))
+                            return;
+                    }
+
+                    if (applies.Count > 0)
+                    {
+                        ApplyPendingAppliesToDisk(out applyError);
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                applyError = ex.Message;
+            }
+
+            if (!string.IsNullOrEmpty(applyError))
+            {
+                MessageBox.Show(applyError, "保存失败", MessageBoxButton.OK, MessageBoxImage.Error);
                 return false;
+            }
 
-            if (applies.Count > 0 && !ApplyPendingAppliesToDisk())
-                return false;
+            if (hasStructureSave)
+            {
+                mergeSession.Clear();
+                RefreshMergeUi();
 
-            mergeSession.Clear();
-            RefreshMergeUi();
+                if (refreshAfterSave)
+                    ExecuteDiff();
+            }
+            else
+            {
+                // 值级保存：不重读文件，把 patch 固化为显示基线。
+                mergeSession.MarkSaved();
 
-            if (refreshAfterSave)
-                ExecuteDiff();
+                // 只更新实际写入目标的基线，避免把未写入侧的外部修改也放过。
+                foreach (var target in standalonePatches
+                    .Select(p => p.Key.TargetFile)
+                    .Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    if (string.Equals(target, SrcPathTextBox.Text, StringComparison.OrdinalIgnoreCase))
+                        srcBaselineWriteTime = TryGetWriteTimeUtc(target);
+                    else if (string.Equals(target, DstPathTextBox.Text, StringComparison.OrdinalIgnoreCase))
+                        dstBaselineWriteTime = TryGetWriteTimeUtc(target);
+                }
+
+                RefreshMergeUi();
+            }
 
             return true;
         }
@@ -912,9 +963,14 @@ namespace ExcelMerge.GUI.Views
                     .Select(a => "结构: " + a.Description + " → " + a.TargetFile));
             }
 
+            var hasStructure = mergeSession.HasPendingApply ||
+                mergeSession.Patches.Any(p => p.InsertRowIfMissing);
+            var suffix = hasStructure
+                ? "\n\n保存后会重新读取当前 Sheet 并对比。"
+                : "\n\n保存后直接更新内存显示，不重新读取文件。";
+
             var answer = MessageBox.Show(
-                "将按“先值、后结构”的顺序写入：\n" + string.Join("\n", lines) +
-                "\n\n保存后会重新对比。",
+                "将按“先值、后结构”的顺序写入：\n" + string.Join("\n", lines) + suffix,
                 "保存合并", MessageBoxButton.YesNo, MessageBoxImage.Question);
             return answer == MessageBoxResult.Yes;
         }
@@ -944,8 +1000,9 @@ namespace ExcelMerge.GUI.Views
             return true;
         }
 
-        private bool ApplyPatchesToDisk(IList<CellPatch> patches)
+        private bool ApplyPatchesToDisk(IList<CellPatch> patches, out string error)
         {
+            error = null;
             var groups = patches
                 .GroupBy(p => new { p.Key.TargetFile, p.Key.SheetName })
                 .ToList();
@@ -963,7 +1020,7 @@ namespace ExcelMerge.GUI.Views
                     var result = applier.ApplyExplicit(group.Key.TargetFile, group.Key.SheetName, changes);
                     if (!result.IsSuccess)
                     {
-                        MessageBox.Show(result.Message, "保存失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                        error = result.Message;
                         return false;
                     }
                 }
@@ -971,10 +1028,7 @@ namespace ExcelMerge.GUI.Views
                 var inserts = group.Where(p => p.InsertRowIfMissing).ToList();
                 if (inserts.Count > 0)
                 {
-                    var direction = string.Equals(
-                        group.Key.TargetFile, DstPathTextBox.Text, StringComparison.OrdinalIgnoreCase)
-                        ? ExcelDiffDirection.SrcToDst
-                        : ExcelDiffDirection.DstToSrc;
+                    var direction = group.First().Direction;
 
                     var cellChanges = inserts
                         .Select(p => new CellOnlyChange(p.DiffRowIndex, p.DiffColumnIndex, p.Value))
@@ -985,7 +1039,7 @@ namespace ExcelMerge.GUI.Views
 
                     if (!insertResult.IsSuccess)
                     {
-                        MessageBox.Show(insertResult.Message, "保存失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                        error = insertResult.Message;
                         return false;
                     }
                 }
@@ -994,8 +1048,9 @@ namespace ExcelMerge.GUI.Views
             return true;
         }
 
-        private bool ApplyPendingAppliesToDisk()
+        private bool ApplyPendingAppliesToDisk(out string error)
         {
+            error = null;
             var applies = mergeSession.PendingApplies.ToList();
             if (applies.Count == 0)
                 return true;
@@ -1029,7 +1084,7 @@ namespace ExcelMerge.GUI.Views
 
             if (!result.IsSuccess)
             {
-                MessageBox.Show(result.Message, "保存失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                error = result.Message;
                 return false;
             }
 
@@ -1549,7 +1604,7 @@ namespace ExcelMerge.GUI.Views
             };
         }
 
-        private Tuple<ExcelWorkbook, ExcelWorkbook> ReadWorkbooks()
+        private Tuple<ExcelWorkbook, ExcelWorkbook> ReadWorkbooks(string srcSheetName, string dstSheetName)
         {
             var srcPath = SrcPathTextBox.Text;
             var dstPath = DstPathTextBox.Text;
@@ -1565,8 +1620,8 @@ namespace ExcelMerge.GUI.Views
                         progress.Report(Properties.Resources.Msg_ReadingFiles);
 
                         var config = CreateReadConfig();
-                        swb = ExcelWorkbook.Create(srcPath, config);
-                        dwb = ExcelWorkbook.Create(dstPath, config);
+                        swb = CreateSingleSheetWorkbook(srcPath, srcSheetName, config);
+                        dwb = CreateSingleSheetWorkbook(dstPath, dstSheetName, config);
                     });
 
                     if (swb == null || dwb == null)
@@ -1603,6 +1658,18 @@ namespace ExcelMerge.GUI.Views
                     throw new OperationCanceledException();
                 }
             }
+        }
+
+        /// <summary>按需加载单个 Sheet，避免为当前对比加载整个工作簿。</summary>
+        private static ExcelWorkbook CreateSingleSheetWorkbook(
+            string path, string sheetName, ExcelSheetReadConfig config)
+        {
+            var wb = new ExcelWorkbook();
+            var sheet = ExcelWorkbook.CreateSheetStreaming(path, sheetName, config);
+            sheet.Name = sheetName;
+            wb.Sheets.Add(sheetName, sheet);
+
+            return wb;
         }
 
         /// <summary>文件是否被其他程序独占（读取失败时用于区分“被占用”和“格式错误”）。</summary>
@@ -1655,6 +1722,56 @@ namespace ExcelMerge.GUI.Views
             return Tuple.Create(srcSetting, dstSetting);
         }
 
+        /// <summary>用 R1 轻量读取补齐 Sheet 名列表；失败时保留空列表由调用方提示。</summary>
+        private void EnsureSheetNameLists()
+        {
+            var vm = GetViewModel();
+            if (vm == null)
+                return;
+
+            if (vm.SrcSheetNames == null || vm.SrcSheetNames.Count == 0)
+            {
+                try
+                {
+                    vm.EnsureSheetNames(
+                        ExcelWorkbook.GetSheetNames(SrcPathTextBox.Text).ToList(),
+                        vm.DstSheetNames ?? new List<string>());
+                }
+                catch
+                {
+                    // 文件被占用/格式异常：保留空列表
+                }
+            }
+
+            if (vm.DstSheetNames == null || vm.DstSheetNames.Count == 0)
+            {
+                try
+                {
+                    vm.EnsureSheetNames(
+                        vm.SrcSheetNames ?? new List<string>(),
+                        ExcelWorkbook.GetSheetNames(DstPathTextBox.Text).ToList());
+                }
+                catch
+                {
+                    // 文件被占用/格式异常：保留空列表
+                }
+            }
+        }
+
+        private static int ResolveSheetIndex(ComboBox combo, List<string> names, int configured)
+        {
+            if (names == null || names.Count == 0)
+                return -1;
+
+            if (configured >= 0 && configured < names.Count)
+                return configured;
+
+            if (combo != null && combo.SelectedIndex >= 0 && combo.SelectedIndex < names.Count)
+                return combo.SelectedIndex;
+
+            return 0;
+        }
+
         private void ExecuteDiff(bool isStartup = false, ExcelSheetDiff specificSheetDiff = null)
         {
             if (!File.Exists(SrcPathTextBox.Text) || !File.Exists(DstPathTextBox.Text))
@@ -1662,6 +1779,10 @@ namespace ExcelMerge.GUI.Views
 
             // 重新对比/切换 Sheet 会替换当前 diff 与会话；有暂存 patch 时先确认。
             if (!ConfirmContinueWithPendingChanges())
+                return;
+
+            // 下拉框重复选中当前 diff 时不重建会话（否则已保存基线会丢失）。
+            if (specificSheetDiff != null && ReferenceEquals(specificSheetDiff, currentSheetDiff))
                 return;
 
             var args = new DiffViewEventArgs<FastGridControl>(null, container, TargetType.First);
@@ -1674,10 +1795,49 @@ namespace ExcelMerge.GUI.Views
 
             if (diff == null)
             {
+                // O1：只加载当前选中的 Sheet 对。Sheet 名先用 R1 轻量读取。
+                EnsureSheetNameLists();
+
+                var srcNames = GetViewModel().SrcSheetNames;
+                var dstNames = GetViewModel().DstSheetNames;
+                if (srcNames == null || srcNames.Count == 0 ||
+                    dstNames == null || dstNames.Count == 0)
+                {
+                    MessageBox.Show(
+                        "无法读取 Sheet 名。请关闭占用该文件的 Excel/WPS 后重新点击“提取差异”。",
+                        "读取失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                // 不在 FindFileSettings 之前用旧 diffConfig 覆盖下拉框选择。
+                if (SrcSheetCombobox.SelectedIndex < 0)
+                    SrcSheetCombobox.SelectedIndex = 0;
+                if (DstSheetCombobox.SelectedIndex < 0)
+                    DstSheetCombobox.SelectedIndex = 0;
+
+                // 文件设置可能指定启动 Sheet；先应用，再决定要加载哪一对。
+                var fileSettings = FindFileSettings(isStartup);
+                srcFileSetting = fileSettings.Item1;
+                dstFileSetting = fileSettings.Item2;
+
+                var srcIndex = ResolveSheetIndex(
+                    SrcSheetCombobox, srcNames, diffConfig.SrcSheetIndex);
+                var dstIndex = ResolveSheetIndex(
+                    DstSheetCombobox, dstNames, diffConfig.DstSheetIndex);
+
+                if (srcIndex < 0 || dstIndex < 0)
+                    return;
+
+                SrcSheetCombobox.SelectedIndex = srcIndex;
+                DstSheetCombobox.SelectedIndex = dstIndex;
+
+                var srcSheetName = srcNames[srcIndex];
+                var dstSheetName = dstNames[dstIndex];
+
                 Tuple<ExcelWorkbook, ExcelWorkbook> workbooks;
                 try
                 {
-                    workbooks = ReadWorkbooks();
+                    workbooks = ReadWorkbooks(srcSheetName, dstSheetName);
                 }
                 catch (OperationCanceledException)
                 {
@@ -1685,68 +1845,28 @@ namespace ExcelMerge.GUI.Views
                     return;
                 }
 
-                var srcWorkbook = workbooks.Item1;
-                var dstWorkbook = workbooks.Item2;
-
-                // 启动时若文件被占用，构造阶段的 sheet 列表会是空的；读取成功后补回
-                GetViewModel().EnsureSheetNames(
-                    srcWorkbook.Sheets.Keys.ToList(),
-                    dstWorkbook.Sheets.Keys.ToList());
-
-                if (SrcSheetCombobox.SelectedIndex < 0 && GetViewModel().SrcSheetNames.Count > 0)
-                    SrcSheetCombobox.SelectedIndex = 0;
-                if (DstSheetCombobox.SelectedIndex < 0 && GetViewModel().DstSheetNames.Count > 0)
-                    DstSheetCombobox.SelectedIndex = 0;
-
-                var fileSettings = FindFileSettings(isStartup);
-                srcFileSetting = fileSettings.Item1;
-                dstFileSetting = fileSettings.Item2;
-
-                SrcSheetCombobox.SelectedIndex = diffConfig.SrcSheetIndex;
-                DstSheetCombobox.SelectedIndex = diffConfig.DstSheetIndex;
-
-                // 批量提取：对全部分组的 sheet 对逐个 diff，供右上角 sheet 状态下拉着色
-                GetViewModel().SheetDiffInfoList.Clear();
-                var warnedLargeSheet = false;
-                foreach (var names in GetViewModel().GetSheetNamePairs())
-                {
-                    ExcelSheet srcSheet;
-                    ExcelSheet dstSheet;
-                    if (!srcWorkbook.Sheets.TryGetValue(names.Item1, out srcSheet) ||
-                        !dstWorkbook.Sheets.TryGetValue(names.Item2, out dstSheet))
-                        continue;
-
-                    if (!warnedLargeSheet &&
-                        (srcSheet.Rows.Count > 10000 || dstSheet.Rows.Count > 10000))
-                    {
-                        MessageBox.Show(Properties.Resources.Msg_WarnSize);
-                        warnedLargeSheet = true;
-                    }
-
-                    GetViewModel().AddSheetDiff(ExcelSheet.Diff(srcSheet, dstSheet, diffConfig));
-                }
-
-                var srcName = SrcSheetCombobox.SelectedItem?.ToString();
-                var dstName = DstSheetCombobox.SelectedItem?.ToString();
-                diff = GetViewModel().SheetDiffInfoList
-                    .FirstOrDefault(i => i.SheetDiff.SrcSheet.Name == srcName &&
-                                         i.SheetDiff.DstSheet.Name == dstName)?.SheetDiff;
-
-                // 当前对没被按位配对覆盖（如右侧 sheet 数量不同）→ 单独 diff 一次补上
-                if (diff == null && srcName != null && dstName != null)
-                {
-                    ExcelSheet srcSheet;
-                    ExcelSheet dstSheet;
-                    if (srcWorkbook.Sheets.TryGetValue(srcName, out srcSheet) &&
-                        dstWorkbook.Sheets.TryGetValue(dstName, out dstSheet))
-                    {
-                        diff = ExcelSheet.Diff(srcSheet, dstSheet, diffConfig);
-                        GetViewModel().AddSheetDiff(diff);
-                    }
-                }
-
-                if (diff == null)
+                ExcelSheet srcSheet;
+                ExcelSheet dstSheet;
+                if (!workbooks.Item1.Sheets.TryGetValue(srcSheetName, out srcSheet) ||
+                    !workbooks.Item2.Sheets.TryGetValue(dstSheetName, out dstSheet))
                     return;
+
+                if (srcSheet.Rows.Count > 10000 || dstSheet.Rows.Count > 10000)
+                    MessageBox.Show(Properties.Resources.Msg_WarnSize);
+
+                diff = ExcelSheet.Diff(srcSheet, dstSheet, diffConfig);
+
+                // O1：缓存列表里只保留当前 Sheet 对，避免切换下拉框时二次触发。
+                isLock = true;
+                try
+                {
+                    GetViewModel().SheetDiffInfoList.Clear();
+                    GetViewModel().AddSheetDiff(diff);
+                }
+                finally
+                {
+                    isLock = false;
+                }
             }
             else
             {
@@ -1925,6 +2045,9 @@ namespace ExcelMerge.GUI.Views
 
         private void SelectedSheetDiffCombobox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
         {
+            if (isLock)
+                return;
+
             var diffInfo = (sender as ComboBox)?.SelectedItem as ExcelSheetDiffInfo;
             if (diffInfo == null)
                 return;
@@ -1945,15 +2068,19 @@ namespace ExcelMerge.GUI.Views
                 return;
 
             isLock = true;
+            try
+            {
+                SrcSheetCombobox.SelectedIndex = SrcSheetCombobox.SelectedIndex + 1;
+                diffConfig.SrcSheetIndex = SrcSheetCombobox.SelectedIndex;
+                DstSheetCombobox.SelectedIndex = DstSheetCombobox.SelectedIndex + 1;
+                diffConfig.DstSheetIndex = DstSheetCombobox.SelectedIndex;
 
-            SrcSheetCombobox.SelectedIndex = SrcSheetCombobox.SelectedIndex + 1;
-            diffConfig.SrcSheetIndex = SrcSheetCombobox.SelectedIndex;
-            DstSheetCombobox.SelectedIndex = DstSheetCombobox.SelectedIndex + 1;
-            diffConfig.DstSheetIndex = DstSheetCombobox.SelectedIndex;
-
-            ExecuteDiff();
-
-            isLock = false;
+                ExecuteDiff();
+            }
+            finally
+            {
+                isLock = false;
+            }
         }
 
         private void ShowPrevSheetDiff()
@@ -1966,15 +2093,19 @@ namespace ExcelMerge.GUI.Views
                 return;
 
             isLock = true;
+            try
+            {
+                SrcSheetCombobox.SelectedIndex = SrcSheetCombobox.SelectedIndex - 1;
+                diffConfig.SrcSheetIndex = SrcSheetCombobox.SelectedIndex;
+                DstSheetCombobox.SelectedIndex = DstSheetCombobox.SelectedIndex - 1;
+                diffConfig.DstSheetIndex = DstSheetCombobox.SelectedIndex;
 
-            SrcSheetCombobox.SelectedIndex = SrcSheetCombobox.SelectedIndex - 1;
-            diffConfig.SrcSheetIndex = SrcSheetCombobox.SelectedIndex;
-            DstSheetCombobox.SelectedIndex = DstSheetCombobox.SelectedIndex - 1;
-            diffConfig.DstSheetIndex = DstSheetCombobox.SelectedIndex;
-
-            ExecuteDiff();
-
-            isLock = false;
+                ExecuteDiff();
+            }
+            finally
+            {
+                isLock = false;
+            }
         }
 
         private void DiffByHeaderSrc_Click(object sender, RoutedEventArgs e)
@@ -1990,7 +2121,7 @@ namespace ExcelMerge.GUI.Views
         {
             var headerIndex = DstDataGrid.CurrentCell.Row.HasValue ? DstDataGrid.CurrentCell.Row.Value : -1;
 
-            diffConfig.DstSheetIndex = headerIndex;
+            diffConfig.DstHeaderIndex = headerIndex;
 
             ExecuteDiff();
         }
