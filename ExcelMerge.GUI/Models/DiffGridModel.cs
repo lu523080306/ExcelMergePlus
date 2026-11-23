@@ -69,8 +69,9 @@ namespace ExcelMerge.GUI.Models
             SheetDiff = sheetDiff;
             this.overlay = overlay;
 
-            columnCount = SheetDiff.Rows.Max(r => r.Value.Cells.Count);
-            rowCount = SheetDiff.Rows.Count();
+            rowCount = SheetDiff.Rows.Count;
+            // 空 Sheet / chartsheet 没有行，避免 Rows.Max 抛 InvalidOperationException。
+            columnCount = rowCount == 0 ? 0 : SheetDiff.Rows.Max(r => r.Value.Cells.Count);
 
             // 数据层不再截断超大表(apply 需要完整 diff.Rows)。
             // 显示层开窗：只显示"前 100 + 差异行附近"，其余行交给 FastWpfGrid 隐藏，

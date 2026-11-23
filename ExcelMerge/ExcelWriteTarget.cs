@@ -42,7 +42,7 @@ namespace ExcelMerge
 
         public static ExcelWriteTarget Create(string path, string sheetName)
         {
-            var ext = Path.GetExtension(path);
+            var ext = Path.GetExtension(path).ToLowerInvariant();
             if (ext == ".csv")
                 return new SeparatedValuesTarget(path, ',');
             if (ext == ".tsv")

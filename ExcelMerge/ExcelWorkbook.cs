@@ -1,5 +1,10 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Text;
+using System.Xml.Linq;
+using ICSharpCode.SharpZipLib.Zip;
 using NPOI.SS.UserModel;
 using NPOI.XSSF.UserModel;
 
@@ -16,10 +21,11 @@ namespace ExcelMerge
 
         public static ExcelWorkbook Create(string path, ExcelSheetReadConfig config)
         {
-            if (Path.GetExtension(path) == ".csv")
+            var extension = Path.GetExtension(path).ToLowerInvariant();
+            if (extension == ".csv")
                 return CreateFromCsv(path, config);
 
-            if (Path.GetExtension(path) == ".tsv")
+            if (extension == ".tsv")
                 return CreateFromTsv(path, config);
 
             var srcWb = WorkbookFactory.Create(path);
@@ -43,33 +49,132 @@ namespace ExcelMerge
             return wb;
         }
 
-        public static IEnumerable<string> GetSheetNames(string path)
+        /// <summary>
+        /// 只读取指定 Sheet。xlsx/xlsm 优先走 ExcelDataReader 流式读取，不构造 NPOI DOM；
+        /// 读取失败或 .xls 时回退到完整 NPOI 读取。
+        /// </summary>
+        public static ExcelSheet CreateSheetStreaming(
+            string path, string sheetName, ExcelSheetReadConfig config)
         {
-            if (Path.GetExtension(path) == ".csv")
+            bool usedStreaming;
+            return CreateSheetStreaming(path, sheetName, config, out usedStreaming);
+        }
+
+        public static ExcelSheet CreateSheetStreaming(
+            string path, string sheetName, ExcelSheetReadConfig config, out bool usedStreaming)
+        {
+            usedStreaming = false;
+            var extension = Path.GetExtension(path).ToLowerInvariant();
+            if (extension == ".xlsx" || extension == ".xlsm" ||
+                extension == ".xltx" || extension == ".xltm")
             {
-                yield return System.IO.Path.GetFileName(path);
-            }
-            else if (Path.GetExtension(path) == ".tsv")
-            {
-                yield return System.IO.Path.GetFileName(path);
-            }
-            else
-            {
-                var names = new List<string>();
-                var wb = WorkbookFactory.Create(path);
                 try
                 {
-                    for (int i = 0; i < wb.NumberOfSheets; i++)
-                        names.Add(wb.GetSheetAt(i).SheetName);
+                    var sheet = XlsxStreamReader.ReadSheet(path, sheetName, config);
+                    usedStreaming = true;
+                    return sheet;
                 }
-                finally
+                catch
                 {
-                    ReleaseFileHandle(wb);
+                    // 非标准 xlsx / 加密包 / 形状解析失败 → 回退 NPOI
+                }
+            }
+
+            var wb = Create(path, config);
+            ExcelSheet fallback;
+            if (wb.Sheets.TryGetValue(sheetName, out fallback))
+                return fallback;
+
+            throw new ArgumentException("找不到工作表: " + sheetName);
+        }
+
+        public static IEnumerable<string> GetSheetNames(string path)
+        {
+            var extension = Path.GetExtension(path).ToLowerInvariant();
+
+            if (extension == ".csv" || extension == ".tsv")
+                return new[] { Path.GetFileName(path) };
+
+            // xlsx/xlsm：只读 xl/workbook.xml，不构造 NPOI DOM。
+            // 这样打开文件后拿 Sheet 名不会先把整个工作簿完整读一遍。
+            if (extension == ".xlsx" || extension == ".xlsm" || extension == ".xltx" || extension == ".xltm")
+            {
+                try
+                {
+                    var names = ReadXlsxSheetNames(path);
+                    if (names.Count > 0)
+                        return names;
+                }
+                catch
+                {
+                    // 非标准压缩包/加密包 → 回退到 NPOI
+                }
+            }
+
+            // .xls 或非标准 xlsx：保持原来的 NPOI 读取方式。
+            var fallback = new List<string>();
+            var wb = WorkbookFactory.Create(path);
+            try
+            {
+                for (int i = 0; i < wb.NumberOfSheets; i++)
+                    fallback.Add(wb.GetSheetAt(i).SheetName);
+            }
+            finally
+            {
+                ReleaseFileHandle(wb);
+            }
+
+            return fallback;
+        }
+
+        /// <summary>
+        /// 轻量读取 xlsx 的 Sheet 名：只解压 xl/workbook.xml 并解析 &lt;sheets&gt;/&lt;sheet name=...&gt;。
+        /// 不创建 NPOI 工作簿，也不读取任何单元格数据。
+        /// </summary>
+        private static List<string> ReadXlsxSheetNames(string path)
+        {
+            var names = new List<string>();
+
+            using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (var zip = new ZipFile(fs))
+            {
+                ZipEntry entry = zip.GetEntry("xl/workbook.xml");
+                if (entry == null)
+                {
+                    foreach (ZipEntry item in zip)
+                    {
+                        if (string.Equals(item.Name, "xl/workbook.xml", StringComparison.OrdinalIgnoreCase))
+                        {
+                            entry = item;
+                            break;
+                        }
+                    }
                 }
 
-                foreach (var name in names)
-                    yield return name;
+                if (entry == null)
+                    return names;
+
+                using (var stream = zip.GetInputStream(entry))
+                using (var reader = new StreamReader(stream, Encoding.UTF8))
+                {
+                    var document = XDocument.Parse(reader.ReadToEnd());
+
+                    // 兼容 transitional/strict 两套命名空间：按 LocalName 找 sheets/sheet。
+                    var sheets = document.Descendants()
+                        .FirstOrDefault(e => e.Name.LocalName == "sheets");
+                    if (sheets == null)
+                        return names;
+
+                    foreach (var sheet in sheets.Elements().Where(e => e.Name.LocalName == "sheet"))
+                    {
+                        var name = (string)sheet.Attribute("name");
+                        if (!string.IsNullOrEmpty(name))
+                            names.Add(name);
+                    }
+                }
             }
+
+            return names;
         }
 
         private static void ReleaseFileHandle(IWorkbook wb)

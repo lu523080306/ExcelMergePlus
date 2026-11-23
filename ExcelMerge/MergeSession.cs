@@ -259,6 +259,8 @@ namespace ExcelMerge
     public sealed class MergeSession
     {
         private readonly Dictionary<CellKey, CellPatch> patches = new Dictionary<CellKey, CellPatch>();
+        // 已保存到磁盘的 patch：继续作为界面显示基线，但不再算待保存/可撤销。
+        private readonly Dictionary<CellKey, CellPatch> savedPatches = new Dictionary<CellKey, CellPatch>();
         private readonly Dictionary<CellKey, CellPatch> previewPatches = new Dictionary<CellKey, CellPatch>();
         private readonly List<PendingApply> pendingApplies = new List<PendingApply>();
         private readonly Stack<MergeAction> undoStack = new Stack<MergeAction>();
@@ -267,6 +269,12 @@ namespace ExcelMerge
         public bool HasChanges
         {
             get { return patches.Count > 0 || pendingApplies.Count > 0; }
+        }
+
+        /// <summary>界面显示是否有覆盖（含已保存基线）；与“待保存”HasChanges 区分。</summary>
+        public bool HasDisplayPatches
+        {
+            get { return patches.Count > 0 || savedPatches.Count > 0 || previewPatches.Count > 0; }
         }
 
         public bool HasPatchChanges
@@ -313,6 +321,7 @@ namespace ExcelMerge
             }
 
             return patches.TryGetValue(key, out patch)
+                || savedPatches.TryGetValue(key, out patch)
                 || previewPatches.TryGetValue(key, out patch);
         }
 
@@ -414,6 +423,23 @@ namespace ExcelMerge
 
         public void Clear()
         {
+            patches.Clear();
+            savedPatches.Clear();
+            previewPatches.Clear();
+            pendingApplies.Clear();
+            undoStack.Clear();
+            redoStack.Clear();
+        }
+
+        /// <summary>
+        /// 值级保存成功后调用：把当前 patch 固化为“已保存显示基线”，
+        /// 清空待保存/撤销状态，但不清除显示覆盖，因此不需要重新读取文件。
+        /// </summary>
+        public void MarkSaved()
+        {
+            foreach (var pair in patches)
+                savedPatches[pair.Key] = pair.Value;
+
             patches.Clear();
             previewPatches.Clear();
             pendingApplies.Clear();
