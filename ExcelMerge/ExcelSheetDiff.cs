@@ -65,8 +65,7 @@ namespace ExcelMerge
                     addedRowCount++;
                 else if (row.Value.IsRemoved())
                     removedRowCount++;
-
-                if (row.Value.IsModified())
+                else if (row.Value.IsModified())
                     modifiedRowCount++;
 
                 modifiedCellCount += row.Value.ModifiedCellCount;

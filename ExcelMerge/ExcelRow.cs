@@ -25,6 +25,19 @@ namespace ExcelMerge
             Cells = cells.ToList();
         }
 
+        private ExcelRow(int index, int originalRowIndex, List<ExcelCell> cells, bool takeOwnership)
+        {
+            Index = index;
+            OriginalRowIndex = originalRowIndex;
+            Cells = takeOwnership ? cells : cells.ToList();
+        }
+
+        /// <summary>内部构造：直接接管调用方新建的列表，避免再拷贝一次。</summary>
+        internal static ExcelRow FromOwnedCells(int index, int originalRowIndex, List<ExcelCell> cells)
+        {
+            return new ExcelRow(index, originalRowIndex, cells, true);
+        }
+
         public override bool Equals(object obj)
         {
             var other = obj as ExcelRow;
@@ -45,10 +58,26 @@ namespace ExcelMerge
 
         public bool Equals(ExcelRow other)
         {
-            if (other == null)
+            if (ReferenceEquals(other, null))
                 return false;
 
-            return GetHashCode() == other.GetHashCode();
+            if (ReferenceEquals(this, other))
+                return true;
+
+            // 先比哈希快速排除，再逐值比较，避免哈希碰撞被当成相等。
+            if (GetHashCode() != other.GetHashCode())
+                return false;
+
+            if (Cells.Count != other.Cells.Count)
+                return false;
+
+            for (var i = 0; i < Cells.Count; i++)
+            {
+                if (!string.Equals(Cells[i].Value, other.Cells[i].Value, StringComparison.Ordinal))
+                    return false;
+            }
+
+            return true;
         }
 
         public bool IsBlank()
@@ -73,7 +102,40 @@ namespace ExcelMerge
 
         public bool Equals(ExcelRow x, ExcelRow y)
         {
-            return GetHashCode(x).Equals(GetHashCode(y));
+            if (ReferenceEquals(x, y))
+                return true;
+
+            if (ReferenceEquals(x, null) || ReferenceEquals(y, null))
+                return false;
+
+            // 哈希只做快速排除；相同后仍逐格比较，避免碰撞误判为“行相同”。
+            if (GetHashCode(x) != GetHashCode(y))
+                return false;
+
+            var common = Math.Min(x.Cells.Count, y.Cells.Count);
+            for (var i = 0; i < common; i++)
+            {
+                if (IgnoreColumns.Contains(i))
+                    continue;
+
+                if (!string.Equals(x.Cells[i].Value, y.Cells[i].Value, StringComparison.Ordinal))
+                    return false;
+            }
+
+            // 多出来的尾巴格只有在被忽略的列上才允许存在，和 GetHashCode 的口径一致。
+            for (var i = common; i < x.Cells.Count; i++)
+            {
+                if (!IgnoreColumns.Contains(i))
+                    return false;
+            }
+
+            for (var i = common; i < y.Cells.Count; i++)
+            {
+                if (!IgnoreColumns.Contains(i))
+                    return false;
+            }
+
+            return true;
         }
 
         public int GetHashCode(ExcelRow obj)
@@ -82,10 +144,10 @@ namespace ExcelMerge
             var index = 0;
             foreach (var cell in obj.Cells)
             {
-                if (IgnoreColumns.Contains(index))
-                    continue;
-
-                hash = hash * 13 + cell.Value.GetHashCode();
+                // 只跳过被忽略的列；index 必须每格前进，否则遇到第一个忽略列后
+                // 后面的格子会全部被跳过，哈希退化成前缀比较。
+                if (!IgnoreColumns.Contains(index))
+                    hash = hash * 13 + cell.Value.GetHashCode();
 
                 index++;
             }

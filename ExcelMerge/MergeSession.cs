@@ -292,6 +292,9 @@ namespace ExcelMerge
             get { return patches.Count + pendingApplies.Count; }
         }
 
+        /// <summary>每次会话内容变化都会递增；显示层用它判断缓存的行状态是否过期。</summary>
+        public int Version { get; private set; }
+
         public bool CanUndo
         {
             get { return undoStack.Count > 0; }
@@ -343,6 +346,7 @@ namespace ExcelMerge
             var action = MergeAction.ForPatches(command);
             undoStack.Push(action);
             redoStack.Clear();
+            Version++;
             return action;
         }
 
@@ -357,6 +361,7 @@ namespace ExcelMerge
             var action = MergeAction.ForApply(apply);
             undoStack.Push(action);
             redoStack.Clear();
+            Version++;
             return action;
         }
 
@@ -386,6 +391,7 @@ namespace ExcelMerge
             }
 
             redoStack.Push(action);
+            Version++;
             return action;
         }
 
@@ -408,6 +414,7 @@ namespace ExcelMerge
             }
 
             undoStack.Push(action);
+            Version++;
             return action;
         }
 
@@ -429,6 +436,7 @@ namespace ExcelMerge
             pendingApplies.Clear();
             undoStack.Clear();
             redoStack.Clear();
+            Version++;
         }
 
         /// <summary>
@@ -445,6 +453,7 @@ namespace ExcelMerge
             pendingApplies.Clear();
             undoStack.Clear();
             redoStack.Clear();
+            Version++;
         }
     }
 }
