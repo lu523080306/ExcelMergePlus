@@ -39,10 +39,26 @@ namespace ExcelMerge
 
         public bool Equals(ExcelColumn other)
         {
-            if (other == null)
+            if (ReferenceEquals(other, null))
                 return false;
 
-            return GetHashCode() == other.GetHashCode();
+            if (ReferenceEquals(this, other))
+                return true;
+
+            // 先比哈希快速排除，再逐值比较，避免哈希碰撞被当成相等。
+            if (GetHashCode() != other.GetHashCode())
+                return false;
+
+            if (Cells.Count != other.Cells.Count)
+                return false;
+
+            for (var i = 0; i < Cells.Count; i++)
+            {
+                if (!string.Equals(Cells[i].Value, other.Cells[i].Value, StringComparison.Ordinal))
+                    return false;
+            }
+
+            return true;
         }
 
         public bool IsBlank()

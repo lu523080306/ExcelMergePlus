@@ -453,54 +453,67 @@ namespace ExcelMerge.GUI.Views
 
         private void UpdateLocationGridDefinisions(Grid grid, Size newGridSize, int rowCount, int columnCount)
         {
-            var width = columnCount > 0 ? newGridSize.Width / columnCount : 0;
-            var height = rowCount > 0 ? newGridSize.Height / rowCount : 0;
+            // 行列数没变时复用现有定义：OnModelUpdated 在每次对比、切换“仅显示差异”、
+            // 改设置时都会触发，反复 Clear + new 上千个 RowDefinition 是纯浪费。
+            if (grid.RowDefinitions.Count == rowCount && grid.ColumnDefinitions.Count == columnCount)
+                return;
 
             grid.ColumnDefinitions.Clear();
             for (int i = 0; i < columnCount; i++)
             {
-                var colDef = new ColumnDefinition()
+                grid.ColumnDefinitions.Add(new ColumnDefinition
                 {
-                    Width = new GridLength(width, GridUnitType.Star),
-                };
-
-                grid.ColumnDefinitions.Add(colDef);
+                    Width = new GridLength(1, GridUnitType.Star),
+                });
             }
 
             grid.RowDefinitions.Clear();
             for (int i = 0; i < rowCount; i++)
             {
-                var rowDef = new RowDefinition()
+                grid.RowDefinitions.Add(new RowDefinition
                 {
-                    Height = new GridLength(height, GridUnitType.Star),
-                };
-
-                grid.RowDefinitions.Add(rowDef);
+                    Height = new GridLength(1, GridUnitType.Star),
+                });
             }
         }
 
-        private void UpdateLocationGridColors(Grid locationGrid, List<Dictionary<int, Color?>> colorMaps, Rectangle viewport)
+        private void UpdateLocationGridColors(
+            Grid locationGrid,
+            List<KeyValuePair<int, Dictionary<int, Color?>>> colorMaps,
+            Rectangle viewport)
         {
             locationGrid.ClearChildren<Rectangle>(new List<UIElement> { viewport });
 
-            if (!locationGrid.RowDefinitions.Any() || !locationGrid.ColumnDefinitions.Any())
+            var rowDefinitions = locationGrid.RowDefinitions.Count;
+            var columnDefinitions = locationGrid.ColumnDefinitions.Count;
+            if (rowDefinitions == 0 || columnDefinitions == 0)
                 return;
 
-            var rowHeight = locationGrid.RowDefinitions[0].Height.Value;
-            var columnWidth = locationGrid.ColumnDefinitions[0].Width.Value;
+            // 定义现在是 1*，不能再用 Height.Value 当像素；按实际渲染尺寸换算出
+            // “5 像素至少占几个格”，保持原来小色块不会细到看不见的效果。
+            var columnPixels = locationGrid.RenderSize.Width > 0
+                ? locationGrid.RenderSize.Width / columnDefinitions
+                : 1d;
+            var rowPixels = locationGrid.RenderSize.Height > 0
+                ? locationGrid.RenderSize.Height / rowDefinitions
+                : 1d;
+            var minColumnSpan = Math.Min(
+                columnDefinitions, Math.Max(1, (int)Math.Ceiling(5d / Math.Max(columnPixels, 0.001))));
+            var minRowSpan = Math.Min(
+                rowDefinitions, Math.Max(1, (int)Math.Ceiling(5d / Math.Max(rowPixels, 0.001))));
 
-            var rowIndex = 0;
-            foreach (var columnColorMap in colorMaps)
+            foreach (var pair in colorMaps)
             {
-                var sections = columnColorMap.SplitByRegularity((items, current) => EqualColor(items.Last().Value, current.Value));
+                var rowIndex = pair.Key;
+                var sections = pair.Value.SplitByRegularity((items, current) => EqualColor(items.Last().Value, current.Value));
                 foreach (var section in sections)
                 {
                     var color = section.First().Value;
                     if (!color.HasValue)
                         continue;
 
-                    var colSpan = (int)Math.Max(section.Last().Key - section.First().Key + 1, 5d / columnWidth);
-                    var rowSpan = (int)Math.Max(1, 5d / rowHeight);
+                    var colSpan = Math.Max(section.Last().Key - section.First().Key + 1, minColumnSpan);
+                    var rowSpan = Math.Max(1, minRowSpan);
 
                     var rectangle = new Rectangle();
                     rectangle.Fill = new SolidColorBrush(color.Value);
@@ -513,30 +526,36 @@ namespace ExcelMerge.GUI.Views
 
                     locationGrid.Children.Add(rectangle);
                 }
-
-                rowIndex++;
             }
         }
 
 
-        private static List<Dictionary<int, Color?>> CreateColorMap(FastGridControl dataGrid)
+        private static List<KeyValuePair<int, Dictionary<int, Color?>>> CreateColorMap(FastGridControl dataGrid)
         {
-            var ret = new List<Dictionary<int, Color?>>();
+            var ret = new List<KeyValuePair<int, Dictionary<int, Color?>>>();
 
             if (dataGrid.Model == null)
                 return ret;
 
             var model = dataGrid.Model as DiffGridModel;
+            if (model == null)
+                return ret;
+
             var rowCount = model.RowCount - model.GetHiddenRows(dataGrid).Count;
             for (int i = 0; i < rowCount; i++)
             {
-                var columnColorMap = new Dictionary<int, Color?>();
-                for (int j = 0, ccount = dataGrid.Model.ColumnCount; j < ccount; j++)
+                // 等值行不会有任何颜色。原实现对每个格子都调一次 GetCell，
+                // 大表会退化成 行×列 次状态判定；跳过等值行只剩差异行×列。
+                if (!model.IsModifiedRow(i, true))
+                    continue;
+
+                var columnColorMap = new Dictionary<int, Color?>(model.ColumnCount);
+                for (int j = 0, ccount = model.ColumnCount; j < ccount; j++)
                 {
                     columnColorMap.Add(j, model.GetCell(dataGrid, i, j, true)?.BackgroundColor);
                 }
 
-                ret.Add(columnColorMap);
+                ret.Add(new KeyValuePair<int, Dictionary<int, Color?>>(i, columnColorMap));
             }
 
             return ret;

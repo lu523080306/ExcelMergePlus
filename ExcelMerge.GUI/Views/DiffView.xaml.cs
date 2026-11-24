@@ -44,6 +44,10 @@ namespace ExcelMerge.GUI.Views
         private DateTime? srcBaselineWriteTime;
         private DateTime? dstBaselineWriteTime;
 
+        // O1：同一对文件反复切换 Sheet 时复用已解析的 Sheet（diff 不再原地改写，
+        // 因此缓存对象可以安全复用）。
+        private readonly SheetCache sheetCache = new SheetCache(3);
+
         /// <summary>是否还有未保存的暂存合并（窗口关闭/重新对比前检查）。</summary>
         public bool HasPendingMergeChanges
         {
@@ -734,6 +738,7 @@ namespace ExcelMerge.GUI.Views
             var action = mergeSession.Apply(patches, description);
             UpdateMergeStats(action.Command, 1);
             InvalidateMergeCommand(action.Command);
+            RefreshMiniMaps();
             RefreshMergeUi();
         }
 
@@ -779,6 +784,7 @@ namespace ExcelMerge.GUI.Views
             var previewCommand = CreatePreviewCommand(apply);
             UpdateMergeStats(previewCommand, 1);
             InvalidateMergeCommand(previewCommand);
+            RefreshMiniMaps();
             RefreshMergeUi();
         }
 
@@ -916,6 +922,9 @@ namespace ExcelMerge.GUI.Views
                 return false;
             }
 
+            // 磁盘内容已变化：Sheet 缓存不能再用。
+            InvalidateSheetCache();
+
             if (hasStructureSave)
             {
                 mergeSession.Clear();
@@ -940,6 +949,7 @@ namespace ExcelMerge.GUI.Views
                         dstBaselineWriteTime = TryGetWriteTimeUtc(target);
                 }
 
+                RefreshMiniMaps();
                 RefreshMergeUi();
             }
 
@@ -1140,6 +1150,7 @@ namespace ExcelMerge.GUI.Views
                 InvalidateMergeCommand(previewCommand);
             }
 
+            RefreshMiniMaps();
             RefreshMergeUi();
         }
 
@@ -1164,7 +1175,24 @@ namespace ExcelMerge.GUI.Views
                 InvalidateMergeCommand(previewCommand);
             }
 
+            RefreshMiniMaps();
             RefreshMergeUi();
+        }
+
+        /// <summary>合并/撤销/保存后重绘小地图：它不跟随格子的局部失效，必须主动刷新。</summary>
+        private void RefreshMiniMaps()
+        {
+            if (container == null)
+                return;
+
+            foreach (var grid in container.ResolveAll<FastGridControl>())
+            {
+                if (grid.Model == null)
+                    continue;
+
+                var args = new DiffViewEventArgs<FastGridControl>(grid, container);
+                DataGridEventDispatcher.Instance.DispatchModelUpdateEvent(args);
+            }
         }
 
         /// <summary>增量更新“修改格/修改行”计数；sign=+1 应用/重做，-1 撤销。</summary>
@@ -1220,7 +1248,14 @@ namespace ExcelMerge.GUI.Views
             mergeRemovedRowCount = summary.RemovedRowCount;
 
             foreach (var pair in diff.Rows)
+            {
+                // 新增/删除行不计入“修改行”，与 CreateSummary 的口径保持一致，
+                // 否则合并这些行的格子会把修改行计数减到不属于它的数上。
+                if (pair.Value.IsAdded() || pair.Value.IsRemoved())
+                    continue;
+
                 rowModifiedCounts[pair.Key] = pair.Value.ModifiedCellCount;
+            }
 
             UpdateViewModelSummary();
         }
@@ -1608,26 +1643,48 @@ namespace ExcelMerge.GUI.Views
         {
             var srcPath = SrcPathTextBox.Text;
             var dstPath = DstPathTextBox.Text;
+            var config = CreateReadConfig();
+            var configKey = SheetCache.CreateConfigKey(config);
+
+            var cachedSrc = TryGetCachedSheet(srcPath, srcSheetName, configKey);
+            var cachedDst = TryGetCachedSheet(dstPath, dstSheetName, configKey);
+            if (cachedSrc != null && cachedDst != null)
+            {
+                // 两侧都命中：不弹进度窗，直接复用已解析的 Sheet。
+                return Tuple.Create(
+                    CreateSingleSheetWorkbook(cachedSrc, srcSheetName),
+                    CreateSingleSheetWorkbook(cachedDst, dstSheetName));
+            }
+
+            // 写入时间在读取前记录：若读取期间文件又被修改，下次命中会因时间不一致而失效。
+            var srcWriteTime = TryGetWriteTimeUtc(srcPath);
+            var dstWriteTime = TryGetWriteTimeUtc(dstPath);
 
             while (true)
             {
                 try
                 {
-                    ExcelWorkbook swb = null;
-                    ExcelWorkbook dwb = null;
+                    var srcSheet = cachedSrc;
+                    var dstSheet = cachedDst;
                     ProgressWindow.DoWorkWithModal(progress =>
                     {
                         progress.Report(Properties.Resources.Msg_ReadingFiles);
 
-                        var config = CreateReadConfig();
-                        swb = CreateSingleSheetWorkbook(srcPath, srcSheetName, config);
-                        dwb = CreateSingleSheetWorkbook(dstPath, dstSheetName, config);
+                        if (srcSheet == null)
+                            srcSheet = ExcelWorkbook.CreateSheetStreaming(srcPath, srcSheetName, config);
+                        if (dstSheet == null)
+                            dstSheet = ExcelWorkbook.CreateSheetStreaming(dstPath, dstSheetName, config);
                     });
 
-                    if (swb == null || dwb == null)
+                    if (srcSheet == null || dstSheet == null)
                         throw new System.IO.IOException(Properties.Resources.Msg_ReadFileFailed);
 
-                    return Tuple.Create(swb, dwb);
+                    PutCachedSheet(srcPath, srcSheetName, configKey, srcWriteTime, srcSheet);
+                    PutCachedSheet(dstPath, dstSheetName, configKey, dstWriteTime, dstSheet);
+
+                    return Tuple.Create(
+                        CreateSingleSheetWorkbook(srcSheet, srcSheetName),
+                        CreateSingleSheetWorkbook(dstSheet, dstSheetName));
                 }
                 catch (Exception ex)
                 {
@@ -1646,7 +1703,14 @@ namespace ExcelMerge.GUI.Views
                             ex.Message);
 
                         if (retry)
+                        {
+                            // 重试时重新校验缓存与写入时间
+                            cachedSrc = TryGetCachedSheet(srcPath, srcSheetName, configKey);
+                            cachedDst = TryGetCachedSheet(dstPath, dstSheetName, configKey);
+                            srcWriteTime = TryGetWriteTimeUtc(srcPath);
+                            dstWriteTime = TryGetWriteTimeUtc(dstPath);
                             continue;
+                        }
 
                         throw new OperationCanceledException();
                     }
@@ -1660,13 +1724,38 @@ namespace ExcelMerge.GUI.Views
             }
         }
 
-        /// <summary>按需加载单个 Sheet，避免为当前对比加载整个工作簿。</summary>
-        private static ExcelWorkbook CreateSingleSheetWorkbook(
-            string path, string sheetName, ExcelSheetReadConfig config)
+        /// <summary>命中条件：路径、Sheet、读取配置、文件写入时间全部一致。</summary>
+        private ExcelSheet TryGetCachedSheet(string path, string sheetName, string configKey)
         {
-            var wb = new ExcelWorkbook();
-            var sheet = ExcelWorkbook.CreateSheetStreaming(path, sheetName, config);
+            var writeTime = TryGetWriteTimeUtc(path);
+            if (!writeTime.HasValue)
+                return null;
+
+            ExcelSheet sheet;
+            return sheetCache.TryGet(path, sheetName, configKey, writeTime.Value, out sheet) ? sheet : null;
+        }
+
+        private void PutCachedSheet(
+            string path, string sheetName, string configKey, DateTime? writeTime, ExcelSheet sheet)
+        {
+            if (!writeTime.HasValue)
+                return;
+
+            sheetCache.Put(path, sheetName, configKey, writeTime.Value, sheet);
+        }
+
+        /// <summary>保存写盘后文件内容已变化，缓存必须整体失效。</summary>
+        private void InvalidateSheetCache()
+        {
+            sheetCache.Clear();
+        }
+
+        /// <summary>把已解析的单个 Sheet 包成只含该 Sheet 的工作簿。</summary>
+        private static ExcelWorkbook CreateSingleSheetWorkbook(ExcelSheet sheet, string sheetName)
+        {
             sheet.Name = sheetName;
+
+            var wb = new ExcelWorkbook();
             wb.Sheets.Add(sheetName, sheet);
 
             return wb;

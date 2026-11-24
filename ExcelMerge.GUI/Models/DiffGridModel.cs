@@ -17,6 +17,12 @@ namespace ExcelMerge.GUI.Models
         private string toolTipText = string.Empty;
         private Dictionary<int, int> rowIndexMap = new Dictionary<int, int>();
         private Dictionary<int, int> diffToVisualRow = new Dictionary<int, int>();
+        // diff 行是否仍有差异的缓存：渲染/小地图/汇总都会重复问同一行，
+        // 每次重扫整行的代价在显示开窗和小地图重建时会被放大。
+        private readonly Dictionary<int, bool> rowModifiedCache = new Dictionary<int, bool>();
+        private int rowModifiedCacheVersion = -1;
+        // 大表显示窗口是否已经建立：避免 ExecuteDiff 后 ShowEqualRows 再建一次同样的窗口。
+        private bool displayWindowBuilt;
         private readonly MergeOverlay overlay;
 
         public override int ColumnCount
@@ -121,6 +127,7 @@ namespace ExcelMerge.GUI.Models
             }
 
             SetRowArrange(hidden, new HashSet<int>());
+            displayWindowBuilt = true;
         }
 
         public override string GetColumnHeaderText(int column)
@@ -264,6 +271,29 @@ namespace ExcelMerge.GUI.Models
             if (rowDiff == null)
                 return false;
 
+            // 会话每次变更都会递增版本；即使调用方漏掉局部失效，也不会读到过期状态。
+            if (overlay != null && overlay.Session != null)
+            {
+                var version = overlay.Session.Version;
+                if (rowModifiedCacheVersion != version)
+                {
+                    rowModifiedCache.Clear();
+                    rowModifiedCacheVersion = version;
+                }
+            }
+
+            bool cached;
+            if (rowModifiedCache.TryGetValue(rowDiff.Index, out cached))
+                return cached;
+
+            var modified = ComputeRowModified(rowDiff);
+            rowModifiedCache[rowDiff.Index] = modified;
+
+            return modified;
+        }
+
+        private bool ComputeRowModified(ExcelRowDiff rowDiff)
+        {
             if (overlay == null)
                 return rowDiff.IsModified();
 
@@ -682,24 +712,38 @@ namespace ExcelMerge.GUI.Models
             }
 
             SetRowArrange(equalRows, new HashSet<int>());
+            // “只显示差异”用的是另一套隐藏集合，下面再切回“显示全部”时需要重建显示窗口。
+            displayWindowBuilt = false;
         }
 
         public void ShowEqualRows()
         {
+            // 大表在构造时已经建过显示窗口；ExecuteDiff 结束后还会再调一次本方法，
+            // 这里不能先 SetRowArrange(空) 再把同样的窗口重建一遍。
+            if (rowCount > 10000)
+            {
+                if (displayWindowBuilt)
+                    return;
+
+                SetRowArrange(new HashSet<int>(), new HashSet<int>());
+                rowIndexMap.Clear();
+                diffToVisualRow.Clear();
+                BuildDisplayWindow();
+                return;
+            }
+
             SetRowArrange(new HashSet<int>(), new HashSet<int>());
 
             rowIndexMap.Clear();
             diffToVisualRow.Clear();
-
-            // 恢复"显示相等行"时，大表仍需回到显示窗口（前 100 + 差异附近），
-            // 否则全量 4 万+ 行会拖垮周视图/着色/行高同步。
-            if (rowCount > 10000)
-                BuildDisplayWindow();
+            displayWindowBuilt = false;
         }
 
         /// <summary>按 diff 行号局部失效一个格子（合并/撤销后调用）。</summary>
         public void InvalidateDiffCell(int diffRow, int diffColumn)
         {
+            rowModifiedCache.Remove(diffRow);
+
             // FastGridModelBase.InvalidateCell 接收的是 model/diff 行号；
             // 隐藏行由 ModelToReal 返回 -1，自动变成 no-op。
             InvalidateCell(diffRow, diffColumn);
@@ -708,6 +752,7 @@ namespace ExcelMerge.GUI.Models
         /// <summary>按 diff 行号局部失效整行（行背景/行头随合并状态变化）。</summary>
         public void InvalidateDiffRow(int diffRow)
         {
+            rowModifiedCache.Remove(diffRow);
             InvalidateRow(diffRow);
         }
     }

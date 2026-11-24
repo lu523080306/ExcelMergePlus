@@ -137,43 +137,14 @@ namespace ExcelMerge
             option.EqualityComparer =
                 new RowComparer(new HashSet<int>(columnStatusMap.Where(i => i.Value != ExcelColumnStatus.None).Select(i => i.Key)));
 
-            foreach (var row in src.Rows.Values)
-            {
-                var shifted = new List<ExcelCell>();
-                var index = 0;
-                var queue = new Queue<ExcelCell>(row.Cells);
-                while (queue.Any())
-                {
-                    if (columnStatusMap[index] == ExcelColumnStatus.Inserted)
-                        shifted.Add(new ExcelCell(string.Empty, 0, 0, true));
-                    else
-                        shifted.Add(queue.Dequeue());
+            // 不再原地改写 ExcelSheet.Rows：构建列对齐后的行副本。
+            // 这样同一份已读取的 Sheet 可以安全复用于多次 diff（切换 Sheet 缓存）。
+            var srcRows = ShiftRowsForColumnStructure(
+                src.Rows.Values, columnStatusMap, ExcelColumnStatus.Inserted);
+            var dstRows = ShiftRowsForColumnStructure(
+                dst.Rows.Values, columnStatusMap, ExcelColumnStatus.Deleted);
 
-                    index++;
-                }
-
-                row.UpdateCells(shifted);
-            }
-
-            foreach (var row in dst.Rows.Values)
-            {
-                var shifted = new List<ExcelCell>();
-                var index = 0;
-                var queue = new Queue<ExcelCell>(row.Cells);
-                while (queue.Any())
-                {
-                    if (columnStatusMap[index] == ExcelColumnStatus.Deleted)
-                        shifted.Add(new ExcelCell(string.Empty, 0, 0, true));
-                    else
-                        shifted.Add(queue.Dequeue());
-
-                    index++;
-                }
-
-                row.UpdateCells(shifted);
-            }
-
-            var r = DiffUtil.Diff(src.Rows.Values, dst.Rows.Values, option);
+            var r = DiffUtil.Diff(srcRows, dstRows, option);
             r = DiffUtil.Order(r, DiffOrderType.LazyDeleteFirst);
             var resultArray = DiffUtil.OptimizeCaseDeletedFirst(r).ToArray();
 
@@ -184,6 +155,37 @@ namespace ExcelMerge
             DiffCells(resultArray, sheetDiff, columnStatusMap);
 
             return sheetDiff;
+        }
+
+        /// <summary>
+        /// 按列结构把行内的格子对齐到统一列序：需要补位的一侧插入合成空格。
+        /// 返回新的 ExcelRow 副本，不修改传入的 Sheet。
+        /// </summary>
+        private static List<ExcelRow> ShiftRowsForColumnStructure(
+            IEnumerable<ExcelRow> rows,
+            Dictionary<int, ExcelColumnStatus> columnStatusMap,
+            ExcelColumnStatus shiftStatus)
+        {
+            var result = new List<ExcelRow>();
+
+            foreach (var row in rows)
+            {
+                var shifted = new List<ExcelCell>(row.Cells.Count);
+                var sourceIndex = 0;
+
+                for (var index = 0; sourceIndex < row.Cells.Count; index++)
+                {
+                    ExcelColumnStatus status;
+                    if (columnStatusMap.TryGetValue(index, out status) && status == shiftStatus)
+                        shifted.Add(new ExcelCell(string.Empty, 0, 0, true));
+                    else
+                        shifted.Add(row.Cells[sourceIndex++]);
+                }
+
+                result.Add(ExcelRow.FromOwnedCells(row.Index, row.OriginalRowIndex, shifted));
+            }
+
+            return result;
         }
 
         private static Dictionary<int, ExcelColumnStatus> CreateColumnStatusMap(
