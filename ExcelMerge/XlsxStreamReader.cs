@@ -42,13 +42,13 @@ namespace ExcelMerge
 
         private static SheetShape ReadShape(string path, string sheetName)
         {
-            var entryPath = ResolveSheetEntryPath(path, sheetName);
+            var entryPath = XlsxPackage.ResolveSheetEntryPath(path, sheetName);
             var shape = new SheetShape();
 
             using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             using (var zip = new ZipFile(fs))
             {
-                var entry = FindEntry(zip, entryPath);
+                var entry = XlsxPackage.FindEntry(zip, entryPath);
                 if (entry == null)
                     throw new InvalidDataException("找不到工作表 XML: " + entryPath);
 
@@ -103,7 +103,7 @@ namespace ExcelMerge
                         else if (reader.LocalName == "c" && currentRow >= 0)
                         {
                             var cellRef = reader.GetAttribute("r");
-                            var column = string.IsNullOrEmpty(cellRef) ? nextColumn : ColumnFromRef(cellRef);
+                            var column = string.IsNullOrEmpty(cellRef) ? nextColumn : XlsxPackage.ColumnFromRef(cellRef);
                             if (column < 0)
                                 column = nextColumn;
 
@@ -212,128 +212,6 @@ namespace ExcelMerge
                 return string.Empty;
 
             return value.ToString();
-        }
-
-        private static int ColumnFromRef(string reference)
-        {
-            var column = 0;
-            foreach (var ch in reference)
-            {
-                if (ch >= 'A' && ch <= 'Z')
-                    column = column * 26 + (ch - 'A' + 1);
-                else if (ch >= 'a' && ch <= 'z')
-                    column = column * 26 + (ch - 'a' + 1);
-                else
-                    break;
-            }
-
-            return column - 1;
-        }
-
-        private static string ResolveSheetEntryPath(string path, string sheetName)
-        {
-            using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-            using (var zip = new ZipFile(fs))
-            {
-                var workbookEntry = FindEntry(zip, "xl/workbook.xml");
-                if (workbookEntry == null)
-                    throw new InvalidDataException("找不到 xl/workbook.xml");
-
-                string relationshipId = null;
-                using (var stream = zip.GetInputStream(workbookEntry))
-                using (var reader = new StreamReader(stream, Encoding.UTF8))
-                {
-                    var document = XDocument.Parse(reader.ReadToEnd());
-                    var sheets = document.Descendants()
-                        .FirstOrDefault(e => e.Name.LocalName == "sheets");
-                    if (sheets == null)
-                        throw new InvalidDataException("workbook.xml 缺少 sheets");
-
-                    foreach (var sheet in sheets.Elements().Where(e => e.Name.LocalName == "sheet"))
-                    {
-                        var name = (string)sheet.Attribute("name");
-                        if (!string.Equals(name, sheetName, StringComparison.OrdinalIgnoreCase))
-                            continue;
-
-                        relationshipId = sheet.Attributes()
-                            .Where(a => a.Name.LocalName == "id")
-                            .Select(a => a.Value)
-                            .FirstOrDefault();
-                        break;
-                    }
-                }
-
-                if (string.IsNullOrEmpty(relationshipId))
-                    throw new InvalidDataException("找不到工作表关系: " + sheetName);
-
-                var relsEntry = FindEntry(zip, "xl/_rels/workbook.xml.rels");
-                if (relsEntry == null)
-                    throw new InvalidDataException("找不到 xl/_rels/workbook.xml.rels");
-
-                string target = null;
-                using (var stream = zip.GetInputStream(relsEntry))
-                using (var reader = new StreamReader(stream, Encoding.UTF8))
-                {
-                    var document = XDocument.Parse(reader.ReadToEnd());
-                    foreach (var rel in document.Descendants()
-                        .Where(e => e.Name.LocalName == "Relationship"))
-                    {
-                        var id = (string)rel.Attribute("Id");
-                        if (!string.Equals(id, relationshipId, StringComparison.Ordinal))
-                            continue;
-
-                        target = (string)rel.Attribute("Target");
-                        break;
-                    }
-                }
-
-                if (string.IsNullOrEmpty(target))
-                    throw new InvalidDataException("找不到工作表路径: " + relationshipId);
-
-                return ResolveZipPath("xl/", target);
-            }
-        }
-
-        private static string ResolveZipPath(string baseDir, string target)
-        {
-            target = target.Replace('\\', '/');
-            if (target.StartsWith("/"))
-                return target.TrimStart('/');
-
-            var parts = (baseDir + target).Split('/');
-            var stack = new List<string>();
-            foreach (var part in parts)
-            {
-                if (part.Length == 0 || part == ".")
-                    continue;
-
-                if (part == "..")
-                {
-                    if (stack.Count > 0)
-                        stack.RemoveAt(stack.Count - 1);
-                }
-                else
-                {
-                    stack.Add(part);
-                }
-            }
-
-            return string.Join("/", stack);
-        }
-
-        private static ZipEntry FindEntry(ZipFile zip, string entryPath)
-        {
-            var entry = zip.GetEntry(entryPath);
-            if (entry != null)
-                return entry;
-
-            foreach (ZipEntry item in zip)
-            {
-                if (string.Equals(item.Name, entryPath, StringComparison.OrdinalIgnoreCase))
-                    return item;
-            }
-
-            return null;
         }
     }
 }
