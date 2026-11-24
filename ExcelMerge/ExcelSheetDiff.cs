@@ -30,9 +30,15 @@ namespace ExcelMerge
             Rows = new SortedDictionary<int, ExcelRowDiff>();
         }
 
+        private int nextRowIndex = -1;
+
         public ExcelRowDiff CreateRow()
         {
-            var row = new ExcelRowDiff(Rows.Any() ? Rows.Keys.Last() + 1 : 0);
+            // 行号只增不减：用计数器代替 Rows.Keys.Last()，后者让逐行创建整体退化为 O(N^2)。
+            if (nextRowIndex < 0)
+                nextRowIndex = Rows.Count == 0 ? 0 : Rows.Keys.Max() + 1;
+
+            var row = new ExcelRowDiff(nextRowIndex++);
             Rows.Add(row.Index, row);
 
             return row;
