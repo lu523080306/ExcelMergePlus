@@ -93,6 +93,8 @@
     <Compile Include="MergeSession.cs" />
     <Compile Include="ExcelWorkbookType.cs" />
     <Compile Include="XlsxStreamReader.cs" />
+    <Compile Include="XlsxPackage.cs" />
+    <Compile Include="XlsxValueWriter.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="TsvReader.cs" />
   </ItemGroup>

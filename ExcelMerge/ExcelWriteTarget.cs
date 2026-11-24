@@ -38,6 +38,12 @@ namespace ExcelMerge
         /// <summary>把累积的改动落盘。</summary>
         public abstract void Save();
 
+        /// <summary>
+        /// 因目标格是公式而跳过的写入次数（值同步不覆盖公式）。
+        /// 公式格的期望结果由公式本身决定，用来源侧的缓存值覆盖会静默破坏目标文件。
+        /// </summary>
+        public int SkippedFormulaCellCount { get; protected set; }
+
         public virtual void Dispose() { }
 
         public static ExcelWriteTarget Create(string path, string sheetName)
@@ -97,6 +103,14 @@ namespace ExcelMerge
             }
 
             var cell = npoiRow.GetCell(column);
+
+            // 目标格是公式：任何值写入（包括写空 = 删格）都会破坏公式，直接跳过并计数。
+            if (cell != null && cell.CellType == CellType.Formula)
+            {
+                SkippedFormulaCellCount++;
+                return;
+            }
+
             if (string.IsNullOrEmpty(value))
             {
                 // 写空格 → 与 src 对齐应"无此格"。目标存在的格直接移除，

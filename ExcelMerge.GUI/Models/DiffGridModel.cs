@@ -294,7 +294,8 @@ namespace ExcelMerge.GUI.Models
 
         private bool ComputeRowModified(ExcelRowDiff rowDiff)
         {
-            if (overlay == null)
+            // 还没有任何 patch 时直接用 diff 预计算的行状态（O(1)）。
+            if (overlay == null || overlay.Session == null || !overlay.Session.HasDisplayPatches)
                 return rowDiff.IsModified();
 
             foreach (var cell in rowDiff.Cells.Values)

@@ -892,22 +892,45 @@ namespace ExcelMerge.GUI.Views
 
             // 写入涉及打开/序列化完整目标工作簿，放到后台并把进度窗口显示出来，
             // 避免保存时 UI 线程无响应。
+            // 多目标保存：先备份所有将被写入的文件；任一目标失败时回滚已写入的文件，
+            // 避免“一个成功一个失败”留下半套结果。
+            var targetFiles = standalonePatches
+                .Select(p => p.Key.TargetFile)
+                .Concat(applies.Select(a => a.TargetFile))
+                .Where(file => !string.IsNullOrEmpty(file))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            var backups = new SaveBackupSet();
+
             string applyError = null;
+            var skippedFormulaCells = 0;
             try
             {
                 ProgressWindow.DoWorkWithModal(progress =>
                 {
                     progress.Report("正在写入...");
 
+                    string backupError;
+                    if (!backups.Create(targetFiles, out backupError))
+                    {
+                        applyError = backupError;
+                        return;
+                    }
+
                     if (standalonePatches.Count > 0)
                     {
-                        if (!ApplyPatchesToDisk(standalonePatches, out applyError))
+                        int skipped;
+                        if (!ApplyPatchesToDisk(standalonePatches, out applyError, out skipped))
                             return;
+
+                        skippedFormulaCells += skipped;
                     }
 
                     if (applies.Count > 0)
                     {
-                        ApplyPendingAppliesToDisk(out applyError);
+                        int skipped;
+                        ApplyPendingAppliesToDisk(out applyError, out skipped);
+                        skippedFormulaCells += skipped;
                     }
                 });
             }
@@ -918,12 +941,36 @@ namespace ExcelMerge.GUI.Views
 
             if (!string.IsNullOrEmpty(applyError))
             {
-                MessageBox.Show(applyError, "保存失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                var rollbackErrors = backups.Restore();
+                backups.Delete();
+                InvalidateSheetCache();
+
+                var message = applyError;
+                if (rollbackErrors.Count > 0)
+                {
+                    message += "\n\n回滚失败，请用备份手动恢复：\n" + string.Join("\n", rollbackErrors);
+                }
+                else if (backups.Count > 0)
+                {
+                    message += "\n\n已回滚本次已写入的文件。";
+                }
+
+                MessageBox.Show(message, "保存失败", MessageBoxButton.OK, MessageBoxImage.Error);
                 return false;
             }
 
+            backups.Delete();
+
             // 磁盘内容已变化：Sheet 缓存不能再用。
             InvalidateSheetCache();
+
+            if (skippedFormulaCells > 0)
+            {
+                MessageBox.Show(
+                    "已保留 " + skippedFormulaCells + " 个目标公式格：值同步不会覆盖公式。\n\n" +
+                    "如果确实要用来源值替换公式，请先在目标文件中把公式改为静态值。",
+                    "公式格已跳过", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
 
             if (hasStructureSave)
             {
@@ -1010,9 +1057,10 @@ namespace ExcelMerge.GUI.Views
             return true;
         }
 
-        private bool ApplyPatchesToDisk(IList<CellPatch> patches, out string error)
+        private bool ApplyPatchesToDisk(IList<CellPatch> patches, out string error, out int skippedFormulas)
         {
             error = null;
+            skippedFormulas = 0;
             var groups = patches
                 .GroupBy(p => new { p.Key.TargetFile, p.Key.SheetName })
                 .ToList();
@@ -1028,6 +1076,7 @@ namespace ExcelMerge.GUI.Views
                         .ToList();
 
                     var result = applier.ApplyExplicit(group.Key.TargetFile, group.Key.SheetName, changes);
+                    skippedFormulas += result.SkippedFormulaCellCount;
                     if (!result.IsSuccess)
                     {
                         error = result.Message;
@@ -1047,6 +1096,7 @@ namespace ExcelMerge.GUI.Views
                     var insertResult = applier.ApplyCellOnlyChanges(
                         currentSheetDiff, group.Key.TargetFile, group.Key.SheetName, direction, cellChanges);
 
+                    skippedFormulas += insertResult.SkippedFormulaCellCount;
                     if (!insertResult.IsSuccess)
                     {
                         error = insertResult.Message;
@@ -1058,9 +1108,10 @@ namespace ExcelMerge.GUI.Views
             return true;
         }
 
-        private bool ApplyPendingAppliesToDisk(out string error)
+        private bool ApplyPendingAppliesToDisk(out string error, out int skippedFormulas)
         {
             error = null;
+            skippedFormulas = 0;
             var applies = mergeSession.PendingApplies.ToList();
             if (applies.Count == 0)
                 return true;
@@ -1098,6 +1149,7 @@ namespace ExcelMerge.GUI.Views
                 return false;
             }
 
+            skippedFormulas += result.SkippedFormulaCellCount;
             return true;
         }
 

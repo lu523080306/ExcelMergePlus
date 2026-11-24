@@ -33,6 +33,7 @@ namespace ExcelMerge
         public int DeletedRowCount { get; set; }
         public int InsertedColumnCount { get; set; }
         public int DeletedColumnCount { get; set; }
+        public int SkippedFormulaCellCount { get; set; }
         public string Message { get; set; }
     }
 
@@ -89,6 +90,7 @@ namespace ExcelMerge
                     ExecuteRowOps(target, diff, srcToDst, null, plan, result);
 
                     target.Save();
+                    result.SkippedFormulaCellCount += target.SkippedFormulaCellCount;
 
                     result.IsSuccess = true;
                     result.Message = BuildMessage(direction, result);
@@ -111,6 +113,20 @@ namespace ExcelMerge
 
             try
             {
+                // 值级写入优先走定向 XML 改写（xlsx）；不支持的结构自动回退 NPOI。
+                var direct = XlsxValueWriter.TryApply(targetFilePath, targetSheetName, changes);
+                if (direct.Handled)
+                {
+                    result.IsSuccess = true;
+                    result.SkippedFormulaCellCount = direct.SkippedFormulaCellCount;
+                    result.AppliedCellCount = changes.Count - direct.SkippedFormulaCellCount;
+                    result.Message = "已应用 " + result.AppliedCellCount + " 个选中格子的值" +
+                        (direct.SkippedFormulaCellCount > 0
+                            ? "（保留 " + direct.SkippedFormulaCellCount + " 个公式格）"
+                            : "");
+                    return result;
+                }
+
                 using (var target = ExcelWriteTarget.Create(targetFilePath, targetSheetName))
                 {
                     foreach (var c in changes)
@@ -121,8 +137,14 @@ namespace ExcelMerge
 
                     target.Save();
 
+                    // 公式格被跳过：不算“已应用”，并单独告知调用方。
+                    var skipped = target.SkippedFormulaCellCount;
+                    result.SkippedFormulaCellCount += skipped;
+                    result.AppliedCellCount -= skipped;
+
                     result.IsSuccess = true;
-                    result.Message = "已应用 " + changes.Count + " 个选中格子的值";
+                    result.Message = "已应用 " + result.AppliedCellCount + " 个选中格子的值" +
+                        (skipped > 0 ? "（保留 " + skipped + " 个公式格）" : "");
                 }
 
                 return result;
@@ -239,9 +261,12 @@ namespace ExcelMerge
                     }
 
                     target.Save();
+                    var skippedFormulas = target.SkippedFormulaCellCount;
+                    result.SkippedFormulaCellCount += skippedFormulas;
 
                     result.IsSuccess = true;
-                    result.Message = "已应用 " + changes.Count + " 个单格改动";
+                    result.Message = "已应用 " + (changes.Count - skippedFormulas) + " 个单格改动" +
+                        (skippedFormulas > 0 ? "（保留 " + skippedFormulas + " 个公式格）" : "");
                 }
 
                 return result;
@@ -304,6 +329,7 @@ namespace ExcelMerge
                     ExecuteRowOps(target, diff, srcToDst, selected, plan, result);
 
                     target.Save();
+                    result.SkippedFormulaCellCount += target.SkippedFormulaCellCount;
 
                     result.IsSuccess = true;
                     result.Message = BuildMessage(direction, result);
@@ -377,6 +403,7 @@ namespace ExcelMerge
                     AlignRowsForColumnSync(target, diff, srcToDst, plan, cellPlan, result, cellChanges);
 
                     target.Save();
+                    result.SkippedFormulaCellCount += target.SkippedFormulaCellCount;
 
                     result.IsSuccess = true;
                     result.Message = BuildMessage(direction, result);

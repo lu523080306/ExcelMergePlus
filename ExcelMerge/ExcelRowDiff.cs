@@ -8,6 +8,10 @@ namespace ExcelMerge
         public int Index { get; private set; }
         public SortedDictionary<int, ExcelCellDiff> Cells { get; private set; }
 
+        // 状态 != None 的格子数：IsModified / ModifiedCellCount 用 O(1)，
+        // 避免汇总、显示开窗、小地图每次重扫整行。所有格子都经 CreateCell 加入。
+        private int nonNoneCellCount;
+
         /// <summary>源文件侧的物理行号；该侧不存在此行时为 null。</summary>
         public int? SrcRowIndex { get; private set; }
 
@@ -35,12 +39,15 @@ namespace ExcelMerge
             var cell = new ExcelCellDiff(columnIndex, Index, src, dst, status);
             Cells.Add(cell.ColumnIndex, cell);
 
+            if (status != ExcelCellStatus.None)
+                nonNoneCellCount++;
+
             return cell;
         }
 
         public bool IsModified()
         {
-            return Cells.Any(c => c.Value.Status != ExcelCellStatus.None);
+            return nonNoneCellCount > 0;
         }
 
         /// <summary>该行只存在于 dst（目标侧）。空行也按真实存在性判断，不再依赖格子状态。</summary>
@@ -65,7 +72,7 @@ namespace ExcelMerge
 
         public int ModifiedCellCount
         {
-            get { return Cells.Count(c => c.Value.Status != ExcelCellStatus.None); }
+            get { return nonNoneCellCount; }
         }
 
 
