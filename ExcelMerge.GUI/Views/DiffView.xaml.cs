@@ -847,7 +847,15 @@ namespace ExcelMerge.GUI.Views
         private bool SavePendingChanges(bool refreshAfterSave, bool confirm = true)
         {
             if (mergeSession == null || !mergeSession.HasChanges)
+            {
+                // 没有需要写入的改动，但文件本身可能已经被 WPS/Excel 重写过：
+                // 内容与 SVN 基线一致、只是字节不同，SVN 会一直显示“已修改”。
+                // 用户主动点保存时，把这类文件对齐回基线字节，做到“无差异 == SVN 无修改”。
+                if (confirm && mergeSession != null)
+                    AlignOpenFilesWithoutChanges();
+
                 return true;
+            }
 
             if (confirm && !ConfirmSave())
                 return false;
@@ -918,6 +926,13 @@ namespace ExcelMerge.GUI.Views
                 .Where(file => !string.IsNullOrEmpty(file))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
+
+            // 记录每个目标文件写到了哪些 Sheet，供写盘后做“内容是否真的变了”的核对。
+            var writtenSheets = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var patch in standalonePatches)
+                AddWrittenSheet(writtenSheets, patch.Key.TargetFile, patch.Key.SheetName);
+            foreach (var apply in applies)
+                AddWrittenSheet(writtenSheets, apply.TargetFile, apply.TargetSheet);
 
             // 兜底：任何写回目标都必须是可写的工作副本，不能是临时副本。
             var vm = GetViewModel();
@@ -993,6 +1008,11 @@ namespace ExcelMerge.GUI.Views
                 return false;
             }
 
+            // 重新序列化 xlsx 会改变压缩/样式索引/时间戳等字节，但内容可能一点没变。
+            // 保存后比较目标与另一侧：左右内容一致时直接用对侧原始字节覆盖目标。
+            // 这是默认静默规则，不弹“无实际变更”提示。
+            var restoreWarnings = new List<string>();
+            RestoreFilesWithoutContentChange(writtenSheets.Keys, restoreWarnings);
             backups.Delete();
 
             // 磁盘内容已变化：Sheet 缓存不能再用。
@@ -1004,6 +1024,14 @@ namespace ExcelMerge.GUI.Views
                     "已保留 " + skippedFormulaCells + " 个目标公式格：值同步不会覆盖公式。\n\n" +
                     "如果确实要用来源值替换公式，请先在目标文件中把公式改为静态值。",
                     "公式格已跳过", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+
+            if (restoreWarnings.Count > 0)
+            {
+                MessageBox.Show(
+                    "以下文件未能恢复为无修改状态：\n\n" +
+                    string.Join("\n\n", restoreWarnings),
+                    "恢复原始字节失败", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
 
             if (hasStructureSave)
@@ -1037,6 +1065,116 @@ namespace ExcelMerge.GUI.Views
             return true;
         }
 
+        private static void AddWrittenSheet(
+            IDictionary<string, HashSet<string>> writtenSheets, string file, string sheetName)
+        {
+            if (string.IsNullOrEmpty(file) || string.IsNullOrEmpty(sheetName))
+                return;
+
+            HashSet<string> sheets;
+            if (!writtenSheets.TryGetValue(file, out sheets))
+            {
+                sheets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                writtenSheets[file] = sheets;
+            }
+
+            sheets.Add(sheetName);
+        }
+
+        /// <summary>
+        /// 没有待保存改动时调用：左右内容一致时，直接把目标字节覆盖成对侧字节。
+        /// 不依赖 SVN；内容不同的文件不会被碰。
+        /// </summary>
+        private void AlignOpenFilesWithoutChanges()
+        {
+            var targets = new[] { SrcPathTextBox.Text, DstPathTextBox.Text }
+                .Where(file => !string.IsNullOrEmpty(file))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (targets.Count == 0)
+                return;
+
+            var vm = GetViewModel();
+            var restored = new List<string>();
+            var warnings = new List<string>();
+
+            foreach (var target in targets)
+            {
+                if (!File.Exists(target))
+                    continue;
+
+                // 只处理可写的工作副本；SVN 历史版本等临时副本本来就只读。
+                if (vm != null && !vm.CanWriteTo(target))
+                    continue;
+
+                var peer = GetPeerPath(target);
+                if (string.IsNullOrEmpty(peer) || !File.Exists(peer) ||
+                    string.Equals(peer, target, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                string error;
+                if (WorkbookFileMirror.TryMirrorIfEquivalent(target, peer, out error))
+                    restored.Add(target);
+                else if (!string.IsNullOrEmpty(error))
+                    warnings.Add(target + "\n" + error);
+            }
+
+            if (restored.Count == 0 && warnings.Count == 0)
+                return;
+
+            // 恢复是默认静默规则，不弹成功提示；只有恢复失败时才提示。
+            if (restored.Count > 0)
+                InvalidateSheetCache();
+
+            if (warnings.Count == 0)
+                return;
+
+            MessageBox.Show(
+                "以下文件未能恢复为无修改状态：\n\n" +
+                string.Join("\n\n", warnings),
+                "恢复原始字节失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        /// <summary>
+        /// 写盘后核对内容：目标与另一侧内容一致时，直接用对侧原始字节覆盖目标。
+        /// 不依赖 SVN；内容不同的文件保留写入结果。
+        /// </summary>
+        private void RestoreFilesWithoutContentChange(
+            IEnumerable<string> targets,
+            List<string> warnings)
+        {
+            foreach (var target in targets)
+            {
+                if (string.IsNullOrEmpty(target) || !File.Exists(target))
+                    continue;
+
+                var peer = GetPeerPath(target);
+                if (string.IsNullOrEmpty(peer) || !File.Exists(peer) ||
+                    string.Equals(peer, target, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                string error;
+                if (!WorkbookFileMirror.TryMirrorIfEquivalent(target, peer, out error) &&
+                    !string.IsNullOrEmpty(error))
+                {
+                    warnings.Add(target + "\n" + error);
+                }
+            }
+        }
+
+        /// <summary>返回与 target 对应的另一个打开文件；target 不是当前两侧之一时返回 null。</summary>
+        private string GetPeerPath(string target)
+        {
+            if (string.IsNullOrEmpty(target))
+                return null;
+
+            if (string.Equals(target, SrcPathTextBox.Text, StringComparison.OrdinalIgnoreCase))
+                return DstPathTextBox.Text;
+
+            if (string.Equals(target, DstPathTextBox.Text, StringComparison.OrdinalIgnoreCase))
+                return SrcPathTextBox.Text;
+
+            return null;
+        }
         private bool ConfirmSave()
         {
             var lines = new List<string>();

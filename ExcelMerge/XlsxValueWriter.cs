@@ -78,8 +78,10 @@ namespace ExcelMerge
                         return result;
                 }
 
-                ReplaceSheetEntry(tmp, entryPath, newXml);
-                ReplaceFile(tmp, path);
+                // Sheet XML 与包内原文逐字节相同 → 这次“改动”实际没落到任何格子。
+                // 此时不动目标文件（连 mtime 都不变），SVN 等按字节比较的版本控制自然也不报“已修改”。
+                if (ReplaceSheetEntry(tmp, entryPath, newXml))
+                    ReplaceFile(tmp, path);
 
                 result.Handled = true;
                 result.SkippedFormulaCellCount = skipped;
@@ -369,7 +371,8 @@ namespace ExcelMerge
                 row.Add(newCell);
         }
 
-        private static void ReplaceSheetEntry(string zipPath, string entryPath, byte[] xmlBytes)
+        /// <returns>true 表示条目已被替换；false 表示内容逐字节相同、未做任何写入。</returns>
+        private static bool ReplaceSheetEntry(string zipPath, string entryPath, byte[] xmlBytes)
         {
             var xmlTemp = zipPath + ".sheet.xml";
             try
@@ -384,14 +387,54 @@ namespace ExcelMerge
                     if (entry == null)
                         throw new InvalidDataException("找不到工作表 XML: " + entryPath);
 
+                    // 生成的 XML 与包内原文一致（本次改动实际没有落到任何格子）→ 不重写条目，
+                    // 整个文件字节保持不变，SVN 等按字节比较的版本控制不会报“已修改”。
+                    if (EntryContentEquals(zip, entry, xmlBytes))
+                        return false;
+
+                    var originalDateTime = entry.DateTime;
+
                     zip.BeginUpdate();
                     zip.Add(xmlTemp, entry.Name);
+
+                    // 沿用原条目时间戳，避免每次保存都把“当前时间”写进 zip。
+                    var added = zip.GetEntry(entry.Name);
+                    if (added != null)
+                        added.DateTime = originalDateTime;
+
                     zip.CommitUpdate();
                 }
+
+                return true;
             }
             finally
             {
                 try { if (File.Exists(xmlTemp)) File.Delete(xmlTemp); } catch { }
+            }
+        }
+
+        private static bool EntryContentEquals(ZipFile zip, ZipEntry entry, byte[] bytes)
+        {
+            if (entry.Size != bytes.Length)
+                return false;
+
+            using (var stream = zip.GetInputStream(entry))
+            {
+                var buffer = new byte[8192];
+                var offset = 0;
+                int read;
+                while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    for (var i = 0; i < read; i++)
+                    {
+                        if (buffer[i] != bytes[offset + i])
+                            return false;
+                    }
+
+                    offset += read;
+                }
+
+                return offset == bytes.Length;
             }
         }
 

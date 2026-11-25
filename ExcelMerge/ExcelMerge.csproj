@@ -89,6 +89,9 @@
     <Compile Include="ExcelSheetReadConfig.cs" />
     <Compile Include="ExcelUtility.cs" />
     <Compile Include="ExcelWorkbook.cs" />
+    <Compile Include="WorkbookFileOpener.cs" />
+    <Compile Include="WorkbookFileMirror.cs" />
+    <Compile Include="WorkbookValueComparer.cs" />
     <Compile Include="ExcelWriteTarget.cs" />
     <Compile Include="MergeSession.cs" />
     <Compile Include="ExcelWorkbookType.cs" />

@@ -161,7 +161,7 @@ namespace ExcelMerge
         {
             try
             {
-                return WorkbookFactory.Create(path) is HSSFWorkbook;
+                return WorkbookFileOpener.OpenReadOnly(path) is HSSFWorkbook;
             }
             catch
             {
@@ -173,7 +173,7 @@ namespace ExcelMerge
         {
             try
             {
-                return WorkbookFactory.Create(path) is XSSFWorkbook;
+                return WorkbookFileOpener.OpenReadOnly(path) is XSSFWorkbook;
             }
             catch
             {

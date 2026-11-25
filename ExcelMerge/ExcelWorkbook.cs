@@ -28,7 +28,8 @@ namespace ExcelMerge
             if (extension == ".tsv")
                 return CreateFromTsv(path, config);
 
-            var srcWb = WorkbookFactory.Create(path);
+            // 只读打开：NPOI 默认 READ_WRITE，关闭时会把整个包重压缩写回，害得“只是打开”也会改字节。
+            var srcWb = WorkbookFileOpener.OpenReadOnly(path);
             var wb = new ExcelWorkbook();
             try
             {
@@ -113,7 +114,7 @@ namespace ExcelMerge
 
             // .xls 或非标准 xlsx：保持原来的 NPOI 读取方式。
             var fallback = new List<string>();
-            var wb = WorkbookFactory.Create(path);
+            var wb = WorkbookFileOpener.OpenReadOnly(path);
             try
             {
                 for (int i = 0; i < wb.NumberOfSheets; i++)

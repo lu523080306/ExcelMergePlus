@@ -248,6 +248,9 @@ ModelManifest.xml
 .nuget/nuget.exe
 .idea/
 
+# WiX toolset restored by installer/build-msi.cmd (133MB, re-downloadable via NuGet)
+/tools/
+
 
 # Local regression harness (dev-only, not part of the repo)
 .smoketest/
