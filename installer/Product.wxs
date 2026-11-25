@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*"
+           Name="ExcelMerge"
+           Language="1033"
+           Version="1.4.0"
+           Manufacturer="skanmera"
+           UpgradeCode="{BCE73A99-B5CE-4C2E-A955-2E0922068237}">
+
+    <Package InstallerVersion="500"
+             Compressed="yes"
+             InstallScope="perMachine"
+             Platform="x86"
+             Description="Excel diff / merge viewer for SVN, Git and Mercurial" />
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of ExcelMerge is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Icon Id="AppIcon" SourceFile="$(var.SourceDir)\ExcelMerge.GUI.exe" />
+
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLDIR" />
+    <UIRef Id="WixUI_InstallDir" />
+
+    <!--
+      用 Version 字符串（如 4.8.09037）判断 .NET 版本。
+      不能用 Release DWORD：WiX RegistrySearch Type="raw" 读到的是 "#533325"，
+      带 # 前缀，条件里 "#533325 >= 379893" 会被当成字符串比较而恒为 False，
+      导致装了 .NET 也误报"需要 4.5.2"。
+    -->
+    <Property Id="NETFX_VERSION">
+      <RegistrySearch Id="NetFxVersion" Root="HKLM"
+                      Key="SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full"
+                      Name="Version" Type="raw" />
+    </Property>
+    <Condition Message="This application requires .NET Framework 4.5.2 or later. Detected: [NETFX_VERSION]">
+      <![CDATA[Installed OR (NETFX_VERSION AND NETFX_VERSION >= "4.5.2")]]>
+    </Condition>
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFilesFolder">
+        <Directory Id="INSTALLDIR" Name="ExcelMerge" />
+      </Directory>
+      <Directory Id="CommonDesktopFolder" />
+    </Directory>
+
+    <DirectoryRef Id="CommonDesktopFolder">
+      <Component Id="DesktopShortcut" Guid="{6D2C7B1E-1C1E-4C6A-9E2B-6B0D3B8F0A21}">
+        <Shortcut Id="DesktopShortcutLink"
+                  Name="ExcelMerge"
+                  Description="Excel diff / merge"
+                  Target="[INSTALLDIR]ExcelMerge.GUI.exe"
+                  WorkingDirectory="INSTALLDIR"
+                  Icon="AppIcon" />
+        <RegistryValue Root="HKLM"
+                       Key="Software\skanmera\ExcelMerge"
+                       Name="installed"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <Feature Id="MainFeature" Title="ExcelMerge" Level="1">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentRef Id="DesktopShortcut" />
+    </Feature>
+  </Product>
+</Wix>
