@@ -297,14 +297,29 @@
 
     <!-- 左右对比中轴线：同步方向按钮（→ 应用左→右 / ← 应用右→左） -->
     <StackPanel Grid.Column="3" Grid.Row="1" VerticalAlignment="Top" Margin="4,10,4,0">
+      <TextBlock Text="{Binding MergeRestrictionHint}"
+                 MaxWidth="150" Margin="0,0,0,8"
+                 TextWrapping="Wrap" TextAlignment="Center"
+                 FontSize="11" Foreground="#C05000">
+        <TextBlock.Style>
+          <Style TargetType="TextBlock">
+            <Setter Property="Visibility" Value="Collapsed"/>
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding HasMergeRestriction}" Value="True">
+                <Setter Property="Visibility" Value="Visible"/>
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </TextBlock.Style>
+      </TextBlock>
       <Button x:Name="ApplyToDstButton" Content="→" Width="36" Height="36" Margin="0,0,0,6" Padding="3,3"
               ToolTip="把左侧(src)的改动应用到右侧(dst)文件"
               Click="ApplyToDstButton_Click"
-              IsEnabled="{Binding Executable}"/>
+              IsEnabled="{Binding CanMergeToDst}"/>
       <Button x:Name="ApplyToSrcButton" Content="←" Width="36" Height="36" Padding="3,3"
               ToolTip="把右侧(dst)的改动应用到左侧(src)文件"
               Click="ApplyToSrcButton_Click"
-              IsEnabled="{Binding Executable}"/>
+              IsEnabled="{Binding CanMergeToSrc}"/>
       <Separator Margin="0,6,0,4"/>
       <Button x:Name="SaveMergeButton" Content="保存" Width="48" Height="28" Padding="3,3"
               ToolTip="把暂存的内存合并写入目标文件"

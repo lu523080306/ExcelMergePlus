@@ -8,6 +8,7 @@ using Prism.Mvvm;
 using FastWpfGrid;
 using ExcelMerge.GUI.Settings;
 using ExcelMerge.GUI.Behaviors;
+using ExcelMerge.GUI.Models;
 
 namespace ExcelMerge.GUI.ViewModels
 {
@@ -96,6 +97,37 @@ namespace ExcelMerge.GUI.ViewModels
         {
             get { return executableNext; }
             private set { SetProperty(ref executableNext, value); }
+        }
+
+        /// <summary>→：把左侧同步到右侧。右侧是临时副本时禁用。</summary>
+        private bool canMergeToDst = true;
+        public bool CanMergeToDst
+        {
+            get { return canMergeToDst; }
+            private set { SetProperty(ref canMergeToDst, value); }
+        }
+
+        /// <summary>←：把右侧同步到左侧。左侧是临时副本时禁用。</summary>
+        private bool canMergeToSrc = true;
+        public bool CanMergeToSrc
+        {
+            get { return canMergeToSrc; }
+            private set { SetProperty(ref canMergeToSrc, value); }
+        }
+
+        /// <summary>当前对比是否存在"写入目标是临时副本"的限制。</summary>
+        private bool hasMergeRestriction;
+        public bool HasMergeRestriction
+        {
+            get { return hasMergeRestriction; }
+            private set { SetProperty(ref hasMergeRestriction, value); }
+        }
+
+        private string mergeRestrictionHint = string.Empty;
+        public string MergeRestrictionHint
+        {
+            get { return mergeRestrictionHint; }
+            private set { SetProperty(ref mergeRestrictionHint, value); }
         }
 
         private bool executablePrev;
@@ -388,6 +420,69 @@ namespace ExcelMerge.GUI.ViewModels
             }
 
             Executable = existsSrc && existsDst;
+            UpdateMergeAvailability();
+        }
+
+        /// <summary>
+        /// 临时副本不能作为写回目标：→ 写 dst，← 写 src。
+        /// 两侧都在临时目录（SVN 两个历史版本对比）时两个方向都禁用。
+        /// </summary>
+        private void UpdateMergeAvailability()
+        {
+            var bothExist = File.Exists(SrcPath) && File.Exists(DstPath);
+            var srcTemp = bothExist && MergeTargetPolicy.IsTemporaryCopy(SrcPath);
+            var dstTemp = bothExist && MergeTargetPolicy.IsTemporaryCopy(DstPath);
+
+            CanMergeToDst = bothExist && !dstTemp;
+            CanMergeToSrc = bothExist && !srcTemp;
+
+            if (!bothExist || (!srcTemp && !dstTemp))
+            {
+                HasMergeRestriction = false;
+                MergeRestrictionHint = string.Empty;
+                return;
+            }
+
+            HasMergeRestriction = true;
+            if (srcTemp && dstTemp)
+            {
+                MergeRestrictionHint =
+                    "两侧都是临时副本（例如 SVN 两个历史版本对比），只支持查看/导出差异，不能合并。";
+            }
+            else if (srcTemp)
+            {
+                MergeRestrictionHint =
+                    "左侧是临时副本（历史版本），只能 → 从左到右合并到右侧工作副本；← 已禁用。";
+            }
+            else
+            {
+                MergeRestrictionHint =
+                    "右侧是临时副本（历史版本），只能 ← 从右到左合并到左侧工作副本；→ 已禁用。";
+            }
+        }
+
+        /// <summary>目标文件必须不是临时副本，且确实是当前对比的一侧。</summary>
+        public bool CanWriteTo(string path)
+        {
+            if (string.IsNullOrEmpty(path) || MergeTargetPolicy.IsTemporaryCopy(path))
+                return false;
+
+            return PathEquals(path, SrcPath) || PathEquals(path, DstPath);
+        }
+
+        private static bool PathEquals(string a, string b)
+        {
+            if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b))
+                return false;
+
+            try
+            {
+                return string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
         }
     }
 
