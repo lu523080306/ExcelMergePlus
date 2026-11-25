@@ -425,6 +425,24 @@ namespace ExcelMerge.GUI.Views
                 return;
             }
 
+            // 兜底：按钮已按方向禁用，这里防止快捷键/其他入口绕过。
+            var vm = GetViewModel();
+            if (vm != null)
+            {
+                var canApply = direction == ExcelDiffDirection.SrcToDst
+                    ? vm.CanMergeToDst
+                    : vm.CanMergeToSrc;
+
+                if (!canApply)
+                {
+                    var message = string.IsNullOrEmpty(vm.MergeRestrictionHint)
+                        ? "当前合并方向的目标是临时副本，不能写回。"
+                        : vm.MergeRestrictionHint;
+                    MessageBox.Show(message, "无法合并", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+            }
+
             var srcToDst = direction == ExcelDiffDirection.SrcToDst;
             var targetPath = srcToDst ? DstPathTextBox.Text : SrcPathTextBox.Text;
             var targetSheet = (srcToDst ? DstSheetCombobox.SelectedItem : SrcSheetCombobox.SelectedItem)?.ToString();
@@ -900,6 +918,22 @@ namespace ExcelMerge.GUI.Views
                 .Where(file => !string.IsNullOrEmpty(file))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
+
+            // 兜底：任何写回目标都必须是可写的工作副本，不能是临时副本。
+            var vm = GetViewModel();
+            if (vm != null)
+            {
+                var invalidTarget = targetFiles.FirstOrDefault(file => !vm.CanWriteTo(file));
+                if (invalidTarget != null)
+                {
+                    MessageBox.Show(
+                        "目标文件是临时副本（如 SVN 历史版本），不能写回：\n" + invalidTarget +
+                        "\n\n请只对工作副本一侧执行合并。",
+                        "无法保存", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return false;
+                }
+            }
+
             var backups = new SaveBackupSet();
 
             string applyError = null;
