@@ -65,8 +65,6 @@ namespace ExcelMerge.GUI.Views
 
             App.Instance.OnSettingUpdated += OnApplicationSettingUpdated;
 
-            DataContextChanged += DiffView_DataContextChanged;
-
             SearchTextCombobox.ItemsSource = App.Instance.Setting.SearchHistory.ToList();
 
             // In order to enable Ctrl + F immediately after startup.
@@ -76,37 +74,6 @@ namespace ExcelMerge.GUI.Views
         private DiffViewModel GetViewModel()
         {
             return DataContext as DiffViewModel;
-        }
-
-        private void DiffView_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
-        {
-            var oldViewModel = e.OldValue as DiffViewModel;
-            if (oldViewModel != null)
-                oldViewModel.PropertyChanged -= DiffViewModel_PropertyChanged;
-
-            var newViewModel = e.NewValue as DiffViewModel;
-            if (newViewModel != null)
-                newViewModel.PropertyChanged += DiffViewModel_PropertyChanged;
-
-            SyncGridMergeInteraction();
-        }
-
-        private void DiffViewModel_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
-        {
-            if (e.PropertyName == nameof(DiffViewModel.IsSvnMergeMode))
-                SyncGridMergeInteraction();
-        }
-
-        /// <summary>SVN 分块模式：右键只用来选块，不产生左键式的单元格选中效果。</summary>
-        private void SyncGridMergeInteraction()
-        {
-            var vm = GetViewModel();
-            var svn = vm != null && vm.IsSvnMergeMode;
-
-            if (SrcDataGrid != null)
-                SrcDataGrid.SelectCellOnRightClick = !svn;
-            if (DstDataGrid != null)
-                DstDataGrid.SelectCellOnRightClick = !svn;
         }
 
         private void InitializeContainer()
@@ -429,16 +396,6 @@ namespace ExcelMerge.GUI.Views
             ExecuteDiff();
         }
 
-        private void ApplyToDstButton_Click(object sender, RoutedEventArgs e)
-        {
-            ApplyDiff(ExcelDiffDirection.SrcToDst);
-        }
-
-        private void ApplyToSrcButton_Click(object sender, RoutedEventArgs e)
-        {
-            ApplyDiff(ExcelDiffDirection.DstToSrc);
-        }
-
         private void ApplyDiff(ExcelDiffDirection direction)
         {
             if (!CanApplyDirection(direction))
@@ -668,14 +625,57 @@ namespace ExcelMerge.GUI.Views
             return address.IsCell ? model.GetCellDiffForVisualAddress(address) : null;
         }
 
-        private void ApplyBlockToDst_Click(object sender, RoutedEventArgs e)
+        private void ApplyBlockFromMenu_Click(object sender, RoutedEventArgs e)
         {
-            ApplyCurrentMergeBlock(ExcelDiffDirection.SrcToDst, GetContextMenuGrid(sender));
+            var grid = GetContextMenuGrid(sender);
+            ApplyCurrentMergeBlock(GetMenuDirection(grid), grid);
         }
 
-        private void ApplyWholeFileToDst_Click(object sender, RoutedEventArgs e)
+        private void ApplyWholeFileFromMenu_Click(object sender, RoutedEventArgs e)
         {
-            ApplyWholeFile(ExcelDiffDirection.SrcToDst);
+            ApplyWholeFile(GetMenuDirection(GetContextMenuGrid(sender)));
+        }
+
+        /// <summary>细粒度入口：按左键选区合并到对侧；左表→右，右表→左。</summary>
+        private void ApplySelectionFromMenu_Click(object sender, RoutedEventArgs e)
+        {
+            if (!SrcDataGrid.SelectedCells.Any() && !DstDataGrid.SelectedCells.Any())
+                return;
+
+            ApplyDiff(GetMenuDirection(GetContextMenuGrid(sender)));
+            ClearBlockHighlight();
+        }
+
+        /// <summary>右键菜单方向：普通对比左表 = 左→右、右表 = 右→左；SVN 模式固定左→右。</summary>
+        private ExcelDiffDirection GetMenuDirection(FastGridControl grid)
+        {
+            var vm = GetViewModel();
+            if (vm != null && vm.IsSvnMergeMode)
+                return ExcelDiffDirection.SrcToDst;
+
+            return ReferenceEquals(grid, DstDataGrid)
+                ? ExcelDiffDirection.DstToSrc
+                : ExcelDiffDirection.SrcToDst;
+        }
+
+        /// <summary>
+        /// 合并项文案：普通对比双向，两侧都显示 Use this…；
+        /// SVN 固定左→右，右表只能用对侧，才显示 Use other…。
+        /// </summary>
+        private static string GetMergeMenuHeader(string tag, bool isDstGrid, bool svn)
+        {
+            var useOther = svn && isDstGrid;
+            switch (tag)
+            {
+                case "MergeBlock":
+                    return useOther ? "Use other xlsx block" : "Use this xlsx block";
+                case "MergeWholeFile":
+                    return useOther ? "Use whole other file" : "Use this whole file";
+                case "MergeSelection":
+                    return useOther ? "Use other selection" : "Use this selection";
+                default:
+                    return null;
+            }
         }
 
         private static FastGridControl GetContextMenuGrid(object sender)
@@ -753,8 +753,8 @@ namespace ExcelMerge.GUI.Views
         }
 
         /// <summary>
-        /// SVN 分块模式只保留两项：左表显示 Use this...，右表显示 Use other...；
-        /// 两种入口都执行左→右（历史副本 → 工作副本）。普通对比恢复原有菜单。
+        /// 两种模式共用同一套右键入口：左表 = 左→右，右表 = 右→左；
+        /// SVN 分块模式仍固定左→右；普通对比额外显示细粒度“应用选区”。
         /// </summary>
         private void DataGrid_ContextMenuOpening(object sender, ContextMenuEventArgs e)
         {
@@ -765,25 +765,23 @@ namespace ExcelMerge.GUI.Views
 
             var vm = GetViewModel();
             var svn = vm != null && vm.IsSvnMergeMode;
+            var direction = GetMenuDirection(grid);
 
-            if (svn)
+            var plan = BuildCurrentMergeBlockPlan(direction);
+            var block = plan == null ? null : GetCurrentMergeBlock(plan, grid);
+
+            // 右键只用于选块，不改变左键选区；SVN 模式仍清空左键选择，避免与块外框混淆。
+            if (block != null && svn)
             {
-                var plan = BuildCurrentMergeBlockPlan(ExcelDiffDirection.SrcToDst);
-                var block = plan == null ? null : GetCurrentMergeBlock(plan, grid);
-
-                // 右键选块时，取消左键选中的单元格/行/列（两侧一起清空）。
-                if (block != null)
-                {
-                    SrcDataGrid.ClearSelection();
-                    DstDataGrid.ClearSelection();
-                }
-
-                UpdateBlockHighlight(plan, block);
+                SrcDataGrid.ClearSelection();
+                DstDataGrid.ClearSelection();
             }
-            else
-            {
-                ClearBlockHighlight();
-            }
+
+            UpdateBlockHighlight(plan, block);
+
+            var canApply = vm == null ||
+                (direction == ExcelDiffDirection.SrcToDst ? vm.CanMergeToDst : vm.CanMergeToSrc);
+            var hasSelection = SrcDataGrid.SelectedCells.Any() || DstDataGrid.SelectedCells.Any();
 
             foreach (var entry in menu.Items)
             {
@@ -798,18 +796,20 @@ namespace ExcelMerge.GUI.Views
                 if (item == null)
                     continue;
 
-                var isSvnItem = IsSvnMergeMenuItem(item);
-                item.Visibility = svn == isSvnItem ? Visibility.Visible : Visibility.Collapsed;
+                var tag = item.Tag as string;
+                var isMergeItem = tag == "MergeBlock" || tag == "MergeWholeFile" || tag == "MergeSelection";
+                if (!isMergeItem)
+                {
+                    item.Visibility = svn ? Visibility.Collapsed : Visibility.Visible;
+                    continue;
+                }
 
-                if (svn && isSvnItem)
-                    item.IsEnabled = vm.CanMergeToDst;
+                // 普通对比是双向的：两侧都显示“Use this…”。
+                // SVN 分块固定左→右，右表只能用对侧，才显示“Use other…”。
+                item.Header = GetMergeMenuHeader(tag, ReferenceEquals(grid, DstDataGrid), svn);
+                item.Visibility = tag == "MergeSelection" && svn ? Visibility.Collapsed : Visibility.Visible;
+                item.IsEnabled = canApply && (tag != "MergeSelection" || hasSelection);
             }
-        }
-
-        private static bool IsSvnMergeMenuItem(MenuItem item)
-        {
-            var tag = item.Tag as string;
-            return tag == "SvnBlockToDst" || tag == "SvnWholeToDst";
         }
 
         /// <summary>右键选中的块用 2px 实线框标出；行块画满整行、列块画满整列，整表画全表。</summary>
