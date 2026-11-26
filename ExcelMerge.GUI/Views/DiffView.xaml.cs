@@ -419,29 +419,8 @@ namespace ExcelMerge.GUI.Views
 
         private void ApplyDiff(ExcelDiffDirection direction)
         {
-            if (currentSheetDiff == null)
-            {
-                MessageBox.Show("请先执行一次对比。", "应用改动", MessageBoxButton.OK, MessageBoxImage.Information);
+            if (!CanApplyDirection(direction))
                 return;
-            }
-
-            // 兜底：按钮已按方向禁用，这里防止快捷键/其他入口绕过。
-            var vm = GetViewModel();
-            if (vm != null)
-            {
-                var canApply = direction == ExcelDiffDirection.SrcToDst
-                    ? vm.CanMergeToDst
-                    : vm.CanMergeToSrc;
-
-                if (!canApply)
-                {
-                    var message = string.IsNullOrEmpty(vm.MergeRestrictionHint)
-                        ? "当前合并方向的目标是临时副本，不能写回。"
-                        : vm.MergeRestrictionHint;
-                    MessageBox.Show(message, "无法合并", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
-                }
-            }
 
             var srcToDst = direction == ExcelDiffDirection.SrcToDst;
             var targetPath = srcToDst ? DstPathTextBox.Text : SrcPathTextBox.Text;
@@ -579,6 +558,214 @@ namespace ExcelMerge.GUI.Views
             QueuePendingApply(new PendingApply(
                 MergeApplyScope.Full, direction, null,
                 targetPath, targetSheet, "同步全部差异（含结构）", currentSheetDiff, preview));
+        }
+
+        /// <summary>方向可用性兜底：按钮已按方向禁用，这里防止菜单/快捷键绕过。</summary>
+        private bool CanApplyDirection(ExcelDiffDirection direction)
+        {
+            if (currentSheetDiff == null)
+            {
+                MessageBox.Show("请先执行一次对比。", "应用改动",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return false;
+            }
+
+            var vm = GetViewModel();
+            if (vm == null)
+                return true;
+
+            var canApply = direction == ExcelDiffDirection.SrcToDst
+                ? vm.CanMergeToDst
+                : vm.CanMergeToSrc;
+            if (canApply)
+                return true;
+
+            var message = direction == ExcelDiffDirection.SrcToDst
+                ? "右侧是 SVN 历史副本，不能作为写回目标。"
+                : "左侧是 SVN 历史副本，不能作为写回目标。";
+            MessageBox.Show(message, "无法合并", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
+        /// <summary>当前工作表在指定方向下的块计划（只用于 SVN 分块模式）。</summary>
+        private MergeBlockPlan BuildCurrentMergeBlockPlan(ExcelDiffDirection direction)
+        {
+            if (currentSheetDiff == null)
+                return null;
+
+            return MergeBlockBuilder.Build(currentSheetDiff, mergeOverlay, mergeSession, direction);
+        }
+
+        /// <summary>当前光标所在的差异块；整表单块不需要光标。</summary>
+        private MergeBlock GetCurrentMergeBlock(MergeBlockPlan plan)
+        {
+            if (plan == null || plan.Blocks.Count == 0)
+                return null;
+
+            if (plan.Mode == MergeBlockMode.WholeSheet)
+                return plan.Blocks[0];
+
+            var cell = GetCurrentDiffCell();
+            if (cell == null)
+                return null;
+
+            var index = plan.Mode == MergeBlockMode.Row ? cell.RowIndex : cell.ColumnIndex;
+            foreach (var block in plan.Blocks)
+            {
+                if (block.Contains(index))
+                    return block;
+            }
+
+            return null;
+        }
+
+        private ExcelCellDiff GetCurrentDiffCell()
+        {
+            foreach (var grid in new[] { SrcDataGrid, DstDataGrid })
+            {
+                var model = grid.Model as DiffGridModel;
+                if (model == null)
+                    continue;
+
+                var address = grid.CurrentCell;
+                if (!address.IsCell)
+                    continue;
+
+                var cell = model.GetCellDiffForVisualAddress(address);
+                if (cell != null)
+                    return cell;
+            }
+
+            return null;
+        }
+
+        private void ApplyBlockToDst_Click(object sender, RoutedEventArgs e)
+        {
+            ApplyCurrentMergeBlock(ExcelDiffDirection.SrcToDst);
+        }
+
+        private void ApplyBlockToSrc_Click(object sender, RoutedEventArgs e)
+        {
+            ApplyCurrentMergeBlock(ExcelDiffDirection.DstToSrc);
+        }
+
+        private void ApplyWholeFileToDst_Click(object sender, RoutedEventArgs e)
+        {
+            ApplyWholeFile(ExcelDiffDirection.SrcToDst);
+        }
+
+        private void ApplyWholeFileToSrc_Click(object sender, RoutedEventArgs e)
+        {
+            ApplyWholeFile(ExcelDiffDirection.DstToSrc);
+        }
+
+        /// <summary>采用光标所在块：行块走 ApplyRowsIntent，列块走 ApplyColumnsIntent，整表走全量。</summary>
+        private void ApplyCurrentMergeBlock(ExcelDiffDirection direction)
+        {
+            if (!CanApplyDirection(direction))
+                return;
+
+            var plan = BuildCurrentMergeBlockPlan(direction);
+            if (plan == null || plan.Blocks.Count == 0)
+            {
+                MessageBox.Show("当前没有可应用的差异块。", "SVN 分块合并",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            var block = GetCurrentMergeBlock(plan);
+            if (block == null)
+            {
+                MessageBox.Show(
+                    plan.Mode == MergeBlockMode.Row
+                        ? "请先点击要解决的差异块中的任意格子。"
+                        : "请先点击要解决的列块中的任意格子。",
+                    "SVN 分块合并", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            var targetPath = direction == ExcelDiffDirection.SrcToDst
+                ? DstPathTextBox.Text
+                : SrcPathTextBox.Text;
+            var targetSheet = (direction == ExcelDiffDirection.SrcToDst
+                ? DstSheetCombobox.SelectedItem
+                : SrcSheetCombobox.SelectedItem)?.ToString();
+
+            switch (plan.Mode)
+            {
+                case MergeBlockMode.Row:
+                    ApplyRowsIntent(new HashSet<int>(block.Indices), direction, targetPath, targetSheet);
+                    break;
+                case MergeBlockMode.Column:
+                    ApplyColumnsIntent(new HashSet<int>(block.Indices), direction, targetPath, targetSheet);
+                    break;
+                default:
+                    ApplyFullIntent(direction, targetPath, targetSheet);
+                    break;
+            }
+        }
+
+        /// <summary>采用整个文件：跳过选择判断，始终走全量同步。</summary>
+        private void ApplyWholeFile(ExcelDiffDirection direction)
+        {
+            if (!CanApplyDirection(direction))
+                return;
+
+            var targetPath = direction == ExcelDiffDirection.SrcToDst
+                ? DstPathTextBox.Text
+                : SrcPathTextBox.Text;
+            var targetSheet = (direction == ExcelDiffDirection.SrcToDst
+                ? DstSheetCombobox.SelectedItem
+                : SrcSheetCombobox.SelectedItem)?.ToString();
+
+            ApplyFullIntent(direction, targetPath, targetSheet);
+        }
+
+        /// <summary>SVN 分块菜单只在分块模式显示；普通对比保持原菜单不变。</summary>
+        private void DataGrid_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+        {
+            var grid = sender as FastGridControl;
+            var menu = grid == null ? null : grid.ContextMenu;
+            if (menu == null)
+                return;
+
+            var vm = GetViewModel();
+            var svn = vm != null && vm.IsSvnMergeMode;
+
+            foreach (var entry in menu.Items)
+            {
+                var separator = entry as Separator;
+                if (separator != null)
+                {
+                    if (Equals(separator.Tag, "SvnBlockSeparator"))
+                        separator.Visibility = svn ? Visibility.Visible : Visibility.Collapsed;
+                    continue;
+                }
+
+                var item = entry as MenuItem;
+                if (item == null)
+                    continue;
+
+                var tag = item.Tag as string;
+                if (tag == null || !tag.StartsWith("SvnBlock", StringComparison.Ordinal))
+                    continue;
+
+                item.Visibility = svn ? Visibility.Visible : Visibility.Collapsed;
+                if (!svn)
+                    continue;
+
+                switch (tag)
+                {
+                    case "SvnBlockToDst":
+                    case "SvnWholeToDst":
+                        item.IsEnabled = vm.CanMergeToDst;
+                        break;
+                    case "SvnBlockToSrc":
+                    case "SvnWholeToSrc":
+                        item.IsEnabled = vm.CanMergeToSrc;
+                        break;
+                }
+            }
         }
 
         /// <summary>选择器：当前网格选中的 diff 单元格。只选格，不生成 patch。</summary>
@@ -1727,11 +1914,8 @@ namespace ExcelMerge.GUI.Views
 
         private void ApplySingleColumn(FastGridControl grid, ExcelDiffDirection direction)
         {
-            if (currentSheetDiff == null)
-            {
-                MessageBox.Show("请先执行一次对比。", "同步本列", MessageBoxButton.OK, MessageBoxImage.Information);
+            if (!CanApplyDirection(direction))
                 return;
-            }
 
             var col = grid.CurrentCell.Column;
             if (!col.HasValue)

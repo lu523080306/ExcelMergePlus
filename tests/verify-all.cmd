@@ -32,6 +32,7 @@ set "REFS=/r:"%BIN%\ExcelMerge.GUI.exe" /r:"%BIN%\ExcelMerge.dll" /r:"%BIN%\Fast
 
 for %%P in (
   MergeSessionProbe
+  MergeBlockProbe
   FormulaProbe
   EqualityProbe
   SummaryProbe
@@ -69,6 +70,7 @@ set "RC=0"
 
 for %%P in (
   MergeSessionProbe
+  MergeBlockProbe
   FormulaProbe
   EqualityProbe
   SummaryProbe

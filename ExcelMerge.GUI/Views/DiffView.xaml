@@ -297,29 +297,33 @@
 
     <!-- 左右对比中轴线：同步方向按钮（→ 应用左→右 / ← 应用右→左） -->
     <StackPanel Grid.Column="3" Grid.Row="1" VerticalAlignment="Top" Margin="4,10,4,0">
-      <TextBlock Text="{Binding MergeRestrictionHint}"
-                 MaxWidth="150" Margin="0,0,0,8"
-                 TextWrapping="Wrap" TextAlignment="Center"
-                 FontSize="11" Foreground="#C05000">
-        <TextBlock.Style>
-          <Style TargetType="TextBlock">
-            <Setter Property="Visibility" Value="Collapsed"/>
+      <Border Background="#F0F0F0" BorderBrush="#C0C0C0" BorderThickness="1"
+              CornerRadius="3" Padding="4,2" Margin="0,0,0,6"
+              ToolTip="SVN 分块模式：在差异块上右键，选择“此块”或“整文件”的合并方向">
+        <TextBlock Text="{Binding MergeModeLabel}" FontSize="11"
+                   HorizontalAlignment="Center" TextWrapping="Wrap"/>
+      </Border>
+      <StackPanel x:Name="NormalMergePanel">
+        <StackPanel.Style>
+          <Style TargetType="StackPanel">
+            <Setter Property="Visibility" Value="Visible"/>
             <Style.Triggers>
-              <DataTrigger Binding="{Binding HasMergeRestriction}" Value="True">
-                <Setter Property="Visibility" Value="Visible"/>
+              <DataTrigger Binding="{Binding IsSvnMergeMode}" Value="True">
+                <Setter Property="Visibility" Value="Collapsed"/>
               </DataTrigger>
             </Style.Triggers>
           </Style>
-        </TextBlock.Style>
-      </TextBlock>
-      <Button x:Name="ApplyToDstButton" Content="→" Width="36" Height="36" Margin="0,0,0,6" Padding="3,3"
-              ToolTip="把左侧(src)的改动应用到右侧(dst)文件"
-              Click="ApplyToDstButton_Click"
-              IsEnabled="{Binding CanMergeToDst}"/>
-      <Button x:Name="ApplyToSrcButton" Content="←" Width="36" Height="36" Padding="3,3"
-              ToolTip="把右侧(dst)的改动应用到左侧(src)文件"
-              Click="ApplyToSrcButton_Click"
-              IsEnabled="{Binding CanMergeToSrc}"/>
+        </StackPanel.Style>
+        <Button x:Name="ApplyToDstButton" Content="→" Width="36" Height="36" Margin="0,0,0,6" Padding="3,3"
+                ToolTip="把左侧(src)的改动应用到右侧(dst)文件"
+                Click="ApplyToDstButton_Click"
+                IsEnabled="{Binding CanMergeToDst}"/>
+        <Button x:Name="ApplyToSrcButton" Content="←" Width="36" Height="36" Padding="3,3"
+                ToolTip="把右侧(dst)的改动应用到左侧(src)文件"
+                Click="ApplyToSrcButton_Click"
+                IsEnabled="{Binding CanMergeToSrc}"/>
+      </StackPanel>
+
       <Separator Margin="0,6,0,4"/>
       <Button x:Name="SaveMergeButton" Content="保存" Width="48" Height="28" Padding="3,3"
               ToolTip="把暂存的内存合并写入目标文件"
@@ -375,6 +379,7 @@
                         IsReadOnly="True"
                         SizeChanged="DataGrid_SizeChanged"
                         SelectedCellsChanged="DataGrid_SelectedCellsChanged"
+                        ContextMenuOpening="DataGrid_ContextMenuOpening"
                         AllowDrop="True"
                         Tag="0"
                         RowHeightReserve="0"
@@ -392,6 +397,11 @@
           <MenuItem Header="{x:Static props:Resources.ContextMenu_ResetColumnHeader}" Click="ResetColumnHeader_Click" />
           <MenuItem Header="{x:Static props:Resources.ContextMenu_DiffAsHeader}" Click="DiffByHeaderSrc_Click" />
           <MenuItem Header="同步本列 → 应用到右侧文件" Click="ApplyColumnToDst_Click" />
+          <Separator Tag="SvnBlockSeparator" Visibility="Collapsed"/>
+          <MenuItem Header="此块 → 应用到右侧文件" Tag="SvnBlockToDst" Visibility="Collapsed" Click="ApplyBlockToDst_Click"/>
+          <MenuItem Header="此块 ← 应用到左侧文件" Tag="SvnBlockToSrc" Visibility="Collapsed" Click="ApplyBlockToSrc_Click"/>
+          <MenuItem Header="整文件 → 应用到右侧文件" Tag="SvnWholeToDst" Visibility="Collapsed" Click="ApplyWholeFileToDst_Click"/>
+          <MenuItem Header="整文件 ← 应用到左侧文件" Tag="SvnWholeToSrc" Visibility="Collapsed" Click="ApplyWholeFileToSrc_Click"/>
           <MenuItem Header="{x:Static props:Resources.ContextMenu_BuildCellBaseLog}" Click="BuildCellBaseLog_Click"/>
           <MenuItem Header="{x:Static props:Resources.ContextMenu_CopyAsTsv}" Click="CopyAsTsv_Click" InputGestureText="Ctrl + c"/>
           <MenuItem Header="{x:Static props:Resources.ContextMenu_CopyAsCsv}" Click="CopyAsCsv_Click" InputGestureText="Ctrl + C"/>
@@ -412,12 +422,13 @@
     <GridSplitter Grid.Column="3" Grid.Row="2" Width="5" HorizontalAlignment="Center"/>
 
     <!--Dst Grid-->
-    <fg:FastGridControl x:Name="DstDataGrid" Grid.Column="4" Grid.Row="1" Margin="1, 45, 1, 1" 
+    <fg:FastGridControl x:Name="DstDataGrid" Grid.Column="4" Grid.Row="1" Margin="1, 45, 1, 1"
                         IsTransposed="{Binding IsChecked, ElementName=chbIsTransposed1, Mode=TwoWay}"
                         UseClearType="{Binding IsChecked, ElementName=chbClearType1}"
                         IsReadOnly="True"
                         SizeChanged="DataGrid_SizeChanged"
                         SelectedCellsChanged="DataGrid_SelectedCellsChanged"
+                        ContextMenuOpening="DataGrid_ContextMenuOpening"
                         AllowDrop="True"
                         Tag="1"
                         RowHeightReserve="0"
@@ -435,6 +446,11 @@
           <MenuItem Header="{x:Static props:Resources.ContextMenu_ResetColumnHeader}" Click="ResetColumnHeader_Click" />
           <MenuItem Header="{x:Static props:Resources.ContextMenu_DiffAsHeader}" Click="DiffByHeaderDst_Click" />
           <MenuItem Header="同步本列 → 应用到左侧文件" Click="ApplyColumnToSrc_Click" />
+          <Separator Tag="SvnBlockSeparator" Visibility="Collapsed"/>
+          <MenuItem Header="此块 → 应用到右侧文件" Tag="SvnBlockToDst" Visibility="Collapsed" Click="ApplyBlockToDst_Click"/>
+          <MenuItem Header="此块 ← 应用到左侧文件" Tag="SvnBlockToSrc" Visibility="Collapsed" Click="ApplyBlockToSrc_Click"/>
+          <MenuItem Header="整文件 → 应用到右侧文件" Tag="SvnWholeToDst" Visibility="Collapsed" Click="ApplyWholeFileToDst_Click"/>
+          <MenuItem Header="整文件 ← 应用到左侧文件" Tag="SvnWholeToSrc" Visibility="Collapsed" Click="ApplyWholeFileToSrc_Click"/>
           <MenuItem Header="{x:Static props:Resources.ContextMenu_BuildCellBaseLog}" Click="BuildCellBaseLog_Click"/>
           <MenuItem Header="{x:Static props:Resources.ContextMenu_CopyAsTsv}" Click="CopyAsTsv_Click" InputGestureText="Ctrl + c"/>
           <MenuItem Header="{x:Static props:Resources.ContextMenu_CopyAsCsv}" Click="CopyAsCsv_Click" InputGestureText="Ctrl + C"/>

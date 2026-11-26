@@ -115,19 +115,28 @@ namespace ExcelMerge.GUI.ViewModels
             private set { SetProperty(ref canMergeToSrc, value); }
         }
 
-        /// <summary>当前对比是否存在"写入目标是临时副本"的限制。</summary>
-        private bool hasMergeRestriction;
-        public bool HasMergeRestriction
+        /// <summary>SVN 分块模式：只有一侧是 SVN 历史副本，另一侧是工作副本。</summary>
+        private bool isSvnMergeMode;
+        public bool IsSvnMergeMode
         {
-            get { return hasMergeRestriction; }
-            private set { SetProperty(ref hasMergeRestriction, value); }
+            get { return isSvnMergeMode; }
+            private set { SetProperty(ref isSvnMergeMode, value); }
         }
 
-        private string mergeRestrictionHint = string.Empty;
-        public string MergeRestrictionHint
+        /// <summary>两侧都是 SVN 历史副本：只读，不能合并。</summary>
+        private bool isSvnReadOnly;
+        public bool IsSvnReadOnly
         {
-            get { return mergeRestrictionHint; }
-            private set { SetProperty(ref mergeRestrictionHint, value); }
+            get { return isSvnReadOnly; }
+            private set { SetProperty(ref isSvnReadOnly, value); }
+        }
+
+        /// <summary>界面模式标识：SVN 分块模式 / SVN 只读 / 普通对比。</summary>
+        private string mergeModeLabel = string.Empty;
+        public string MergeModeLabel
+        {
+            get { return mergeModeLabel; }
+            private set { SetProperty(ref mergeModeLabel, value); }
         }
 
         private bool executablePrev;
@@ -424,47 +433,34 @@ namespace ExcelMerge.GUI.ViewModels
         }
 
         /// <summary>
-        /// 临时副本不能作为写回目标：→ 写 dst，← 写 src。
-        /// 两侧都在临时目录（SVN 两个历史版本对比）时两个方向都禁用。
+        /// SVN 历史副本不能作为写回目标：→ 写 dst，← 写 src。
+        /// 两侧都是 SVN 历史副本时两个方向都禁用。
+        /// 普通文件即使位于临时目录，也按工作副本处理，保持原有行为。
         /// </summary>
         private void UpdateMergeAvailability()
         {
             var bothExist = File.Exists(SrcPath) && File.Exists(DstPath);
-            var srcTemp = bothExist && MergeTargetPolicy.IsTemporaryCopy(SrcPath);
-            var dstTemp = bothExist && MergeTargetPolicy.IsTemporaryCopy(DstPath);
+            var srcSvn = bothExist && MergeTargetPolicy.IsSvnTemporaryCopy(SrcPath);
+            var dstSvn = bothExist && MergeTargetPolicy.IsSvnTemporaryCopy(DstPath);
 
-            CanMergeToDst = bothExist && !dstTemp;
-            CanMergeToSrc = bothExist && !srcTemp;
+            IsSvnMergeMode = bothExist && srcSvn != dstSvn;
+            IsSvnReadOnly = bothExist && srcSvn && dstSvn;
+            MergeModeLabel = !bothExist
+                ? string.Empty
+                : IsSvnMergeMode
+                    ? "SVN 分块模式"
+                    : IsSvnReadOnly
+                        ? "SVN 只读"
+                        : "普通对比";
 
-            if (!bothExist || (!srcTemp && !dstTemp))
-            {
-                HasMergeRestriction = false;
-                MergeRestrictionHint = string.Empty;
-                return;
-            }
-
-            HasMergeRestriction = true;
-            if (srcTemp && dstTemp)
-            {
-                MergeRestrictionHint =
-                    "两侧都是临时副本（例如 SVN 两个历史版本对比），只支持查看/导出差异，不能合并。";
-            }
-            else if (srcTemp)
-            {
-                MergeRestrictionHint =
-                    "左侧是临时副本（历史版本），只能 → 从左到右合并到右侧工作副本；← 已禁用。";
-            }
-            else
-            {
-                MergeRestrictionHint =
-                    "右侧是临时副本（历史版本），只能 ← 从右到左合并到左侧工作副本；→ 已禁用。";
-            }
+            CanMergeToDst = bothExist && !dstSvn;
+            CanMergeToSrc = bothExist && !srcSvn;
         }
 
-        /// <summary>目标文件必须不是临时副本，且确实是当前对比的一侧。</summary>
+        /// <summary>目标文件必须不是 SVN 历史副本，且确实是当前对比的一侧。</summary>
         public bool CanWriteTo(string path)
         {
-            if (string.IsNullOrEmpty(path) || MergeTargetPolicy.IsTemporaryCopy(path))
+            if (string.IsNullOrEmpty(path) || MergeTargetPolicy.IsSvnTemporaryCopy(path))
                 return false;
 
             return PathEquals(path, SrcPath) || PathEquals(path, DstPath);

@@ -1,70 +1,48 @@
 using System;
 using System.IO;
+using System.Text.RegularExpressions;
 
 namespace ExcelMerge.GUI.Models
 {
     /// <summary>
     /// 判断某个文件是否可以作为合并写回目标。
-    /// SVN/Git 等外部工具对比历史版本时，传来的往往是系统临时目录下的副本，
+    /// SVN 等外部工具对比历史版本时，会把历史版本写成临时副本再传给本工具；
     /// 写回这些副本没有任何业务意义（工具一关就丢失），必须禁止。
+    ///
+    /// 只按 TortoiseSVN 生成的文件名识别，不看所在目录：
+    ///   xxx.xlsx-rev405746.svn000.tmp.xlsx   对比两个具体版本
+    ///   xxx.xlsx-revBASE.svn00d.tmp.xlsx     对比 BASE 与工作副本（-s %base -d %mine 的实际传参）
+    ///   xxx.xlsx.svn000.tmp.xlsx             不带 rev 的副本
+    /// 注意：rev 后面可能是版本号，也可能是 BASE/HEAD 等修订关键字；
+    /// svn 后面的编号是十六进制（svn000、svn00b、svn00d），不能用 \d 匹配。
+    /// 普通文件即使放在临时目录，也按工作副本处理。
     /// </summary>
     public static class MergeTargetPolicy
     {
+        private static readonly Regex SvnTemporaryNamePattern = new Regex(
+            @"(?:-rev(?:BASE|HEAD|COMMITTED|PREV|\d+))?\.svn[0-9a-f]+\.tmp\.",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
         /// <summary>
-        /// 是否为临时副本：位于系统临时目录，或是 SVN 的 .svn-base 基准文件。
+        /// 是否为 SVN 外部 diff 传入的历史副本（只看文件名，不看所在目录）。
         /// </summary>
-        public static bool IsTemporaryCopy(string path)
+        public static bool IsSvnTemporaryCopy(string path)
         {
             if (string.IsNullOrWhiteSpace(path))
                 return false;
 
-            string fullPath;
+            string fileName;
             try
             {
-                fullPath = Path.GetFullPath(path);
+                fileName = Path.GetFileName(path);
             }
             catch
             {
-                // 非法路径不在这里拦截，交给后续文件读写逻辑报错。
                 return false;
             }
 
-            foreach (var candidate in new[]
-                     {
-                         Path.GetTempPath(),
-                         Environment.GetEnvironmentVariable("TEMP"),
-                         Environment.GetEnvironmentVariable("TMP"),
-                     })
-            {
-                var tempRoot = NormalizeDirectory(candidate);
-                if (tempRoot != null &&
-                    fullPath.StartsWith(tempRoot, StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-            }
-
-            var fileName = Path.GetFileName(fullPath);
             return !string.IsNullOrEmpty(fileName) &&
-                   fileName.EndsWith(".svn-base", StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static string NormalizeDirectory(string path)
-        {
-            if (string.IsNullOrWhiteSpace(path))
-                return null;
-
-            try
-            {
-                var fullPath = Path.GetFullPath(path);
-                if (!fullPath.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal))
-                    fullPath += Path.DirectorySeparatorChar;
-                return fullPath;
-            }
-            catch
-            {
-                return null;
-            }
+                   SvnTemporaryNamePattern.IsMatch(fileName);
         }
     }
 }
