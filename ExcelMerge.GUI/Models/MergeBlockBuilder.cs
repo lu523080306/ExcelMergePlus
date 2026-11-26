@@ -64,8 +64,9 @@ namespace ExcelMerge.GUI.Models
     ///
     /// Rules:
     ///   no structural column                          -> row blocks
-    ///   structural column, no row structure/other diff -> column blocks
-    ///   structural column plus any other change        -> one whole-sheet block
+    ///   structural column, any row add/remove         -> one whole-sheet block
+    ///   structural column, no row add/remove          -> column blocks
+    ///     (value changes in other columns stay column-addressable)
     /// </summary>
     public static class MergeBlockBuilder
     {
@@ -109,12 +110,11 @@ namespace ExcelMerge.GUI.Models
             if (!HasStructuralColumn(diff))
                 return MergeBlockMode.Row;
 
+            // 只有“行增删”无法用列同步表达，必须整表全量；
+            // 纯值改动仍可按列定位，因此有结构列但没有行增删时保持列块，
+            // 让用户能只合并某些列，而不是被迫整表合并。
             var hasRowStructure = diff.Rows.Values.Any(r => r.IsAdded() || r.IsRemoved());
-            var hasOtherChange = HasOtherChange(diff);
-
-            return !hasRowStructure && !hasOtherChange
-                ? MergeBlockMode.Column
-                : MergeBlockMode.WholeSheet;
+            return hasRowStructure ? MergeBlockMode.WholeSheet : MergeBlockMode.Column;
         }
 
         private static bool HasStructuralColumn(ExcelSheetDiff diff)
@@ -129,25 +129,6 @@ namespace ExcelMerge.GUI.Models
             return diff.ColumnStatusMap != null &&
                    diff.ColumnStatusMap.TryGetValue(column, out status) &&
                    status != ExcelColumnStatus.None;
-        }
-
-        private static bool HasOtherChange(ExcelSheetDiff diff)
-        {
-            foreach (var row in diff.Rows.Values)
-            {
-                foreach (var cell in row.Cells.Values)
-                {
-                    if (cell.Status == ExcelCellStatus.None)
-                        continue;
-
-                    if (IsStructuralColumn(diff, cell.ColumnIndex))
-                        continue;
-
-                    return true;
-                }
-            }
-
-            return false;
         }
 
         private static List<MergeBlock> BuildRowBlocks(

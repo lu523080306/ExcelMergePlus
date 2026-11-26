@@ -122,6 +122,25 @@ namespace FastWpfGrid
             }
         }
 
+        /// <summary>
+        /// 清空当前格与所有选中（单元格/行/列），用于右键选块时去掉左键选择痕迹。
+        /// 会触发一次 SelectedCellsChanged，另一侧网格经镜像逻辑一起清空。
+        /// </summary>
+        public void ClearSelection()
+        {
+            if (!_currentCell.IsCell && _selectedCells.Count == 0)
+                return;
+
+            using (var ctx = CreateInvalidationContext())
+            {
+                InvalidateCurrentCell();
+                _selectedCells.ToList().ForEach(InvalidateCell);
+                ClearSelectedCells();
+                _currentCell = FastGridCellAddress.Empty;
+                OnChangeSelectedCells(true);
+            }
+        }
+
         private void RemoveSelectedCell(FastGridCellAddress cell)
         {
             if (!cell.IsCell) return;

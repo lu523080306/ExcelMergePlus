@@ -396,12 +396,8 @@
           <MenuItem Header="{x:Static props:Resources.ContextMenu_SetColumnHeader}" Click="SetColumnHeader_Click" />
           <MenuItem Header="{x:Static props:Resources.ContextMenu_ResetColumnHeader}" Click="ResetColumnHeader_Click" />
           <MenuItem Header="{x:Static props:Resources.ContextMenu_DiffAsHeader}" Click="DiffByHeaderSrc_Click" />
-          <MenuItem Header="同步本列 → 应用到右侧文件" Click="ApplyColumnToDst_Click" />
-          <Separator Tag="SvnBlockSeparator" Visibility="Collapsed"/>
-          <MenuItem Header="此块 → 应用到右侧文件" Tag="SvnBlockToDst" Visibility="Collapsed" Click="ApplyBlockToDst_Click"/>
-          <MenuItem Header="此块 ← 应用到左侧文件" Tag="SvnBlockToSrc" Visibility="Collapsed" Click="ApplyBlockToSrc_Click"/>
-          <MenuItem Header="整文件 → 应用到右侧文件" Tag="SvnWholeToDst" Visibility="Collapsed" Click="ApplyWholeFileToDst_Click"/>
-          <MenuItem Header="整文件 ← 应用到左侧文件" Tag="SvnWholeToSrc" Visibility="Collapsed" Click="ApplyWholeFileToSrc_Click"/>
+          <MenuItem Header="Use this xlsx block" Tag="SvnBlockToDst" Visibility="Collapsed" Click="ApplyBlockToDst_Click"/>
+          <MenuItem Header="Use this whole file" Tag="SvnWholeToDst" Visibility="Collapsed" Click="ApplyWholeFileToDst_Click"/>
           <MenuItem Header="{x:Static props:Resources.ContextMenu_BuildCellBaseLog}" Click="BuildCellBaseLog_Click"/>
           <MenuItem Header="{x:Static props:Resources.ContextMenu_CopyAsTsv}" Click="CopyAsTsv_Click" InputGestureText="Ctrl + c"/>
           <MenuItem Header="{x:Static props:Resources.ContextMenu_CopyAsCsv}" Click="CopyAsCsv_Click" InputGestureText="Ctrl + C"/>
@@ -445,12 +441,8 @@
           <MenuItem Header="{x:Static props:Resources.ContextMenu_SetColumnHeader}" Click="SetColumnHeader_Click" />
           <MenuItem Header="{x:Static props:Resources.ContextMenu_ResetColumnHeader}" Click="ResetColumnHeader_Click" />
           <MenuItem Header="{x:Static props:Resources.ContextMenu_DiffAsHeader}" Click="DiffByHeaderDst_Click" />
-          <MenuItem Header="同步本列 → 应用到左侧文件" Click="ApplyColumnToSrc_Click" />
-          <Separator Tag="SvnBlockSeparator" Visibility="Collapsed"/>
-          <MenuItem Header="此块 → 应用到右侧文件" Tag="SvnBlockToDst" Visibility="Collapsed" Click="ApplyBlockToDst_Click"/>
-          <MenuItem Header="此块 ← 应用到左侧文件" Tag="SvnBlockToSrc" Visibility="Collapsed" Click="ApplyBlockToSrc_Click"/>
-          <MenuItem Header="整文件 → 应用到右侧文件" Tag="SvnWholeToDst" Visibility="Collapsed" Click="ApplyWholeFileToDst_Click"/>
-          <MenuItem Header="整文件 ← 应用到左侧文件" Tag="SvnWholeToSrc" Visibility="Collapsed" Click="ApplyWholeFileToSrc_Click"/>
+          <MenuItem Header="Use other xlsx block" Tag="SvnBlockToDst" Visibility="Collapsed" Click="ApplyBlockToDst_Click"/>
+          <MenuItem Header="Use whole other file" Tag="SvnWholeToDst" Visibility="Collapsed" Click="ApplyWholeFileToDst_Click"/>
           <MenuItem Header="{x:Static props:Resources.ContextMenu_BuildCellBaseLog}" Click="BuildCellBaseLog_Click"/>
           <MenuItem Header="{x:Static props:Resources.ContextMenu_CopyAsTsv}" Click="CopyAsTsv_Click" InputGestureText="Ctrl + c"/>
           <MenuItem Header="{x:Static props:Resources.ContextMenu_CopyAsCsv}" Click="CopyAsCsv_Click" InputGestureText="Ctrl + C"/>

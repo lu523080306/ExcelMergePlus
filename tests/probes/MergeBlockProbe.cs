@@ -233,8 +233,9 @@ internal static class MergeBlockProbe
     {
         var withOther = ColumnDiff(true, false);
         var plan = MergeBlockBuilder.Build(withOther, null, null, ExcelDiffDirection.SrcToDst);
-        Check("whole sheet: structural column + value change",
-            plan.Mode == MergeBlockMode.WholeSheet && plan.Blocks.Count == 1, Describe(plan));
+        Check("column mode: structural column + value change stays column-addressable",
+            plan.Mode == MergeBlockMode.Column && plan.Blocks.Count == 2 &&
+            plan.Blocks[0].Indices.SequenceEqual(new[] { 0, 1 }), Describe(plan));
 
         var withRows = ColumnDiff(false, true);
         var rowPlan = MergeBlockBuilder.Build(withRows, null, null, ExcelDiffDirection.SrcToDst);
@@ -244,15 +245,17 @@ internal static class MergeBlockProbe
         var session = new MergeSession();
         var overlay = Overlay(session);
         var diff = ColumnDiff(true, false);
+        var preview = overlay.CreatePreviewPatches(
+            diff.Rows.Values.SelectMany(r => r.Cells.Values), ExcelDiffDirection.SrcToDst);
         session.QueueApply(new PendingApply(
             MergeApplyScope.Full,
             ExcelDiffDirection.SrcToDst,
             null,
-            @"C:\T\dst.xlsx", "S", "full", diff));
+            @"C:\T\dst.xlsx", "S", "full", diff, preview));
 
         var after = MergeBlockBuilder.Build(diff, overlay, session, ExcelDiffDirection.SrcToDst);
-        Check("whole sheet: full apply resolves the block",
-            after.Mode == MergeBlockMode.WholeSheet && after.Blocks.Count == 0, Describe(after));
+        Check("whole sheet: full apply resolves all column blocks",
+            after.Mode == MergeBlockMode.Column && after.Blocks.Count == 0, Describe(after));
     }
 
     private static void Main()

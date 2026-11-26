@@ -65,6 +65,8 @@ namespace ExcelMerge.GUI.Views
 
             App.Instance.OnSettingUpdated += OnApplicationSettingUpdated;
 
+            DataContextChanged += DiffView_DataContextChanged;
+
             SearchTextCombobox.ItemsSource = App.Instance.Setting.SearchHistory.ToList();
 
             // In order to enable Ctrl + F immediately after startup.
@@ -74,6 +76,37 @@ namespace ExcelMerge.GUI.Views
         private DiffViewModel GetViewModel()
         {
             return DataContext as DiffViewModel;
+        }
+
+        private void DiffView_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            var oldViewModel = e.OldValue as DiffViewModel;
+            if (oldViewModel != null)
+                oldViewModel.PropertyChanged -= DiffViewModel_PropertyChanged;
+
+            var newViewModel = e.NewValue as DiffViewModel;
+            if (newViewModel != null)
+                newViewModel.PropertyChanged += DiffViewModel_PropertyChanged;
+
+            SyncGridMergeInteraction();
+        }
+
+        private void DiffViewModel_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(DiffViewModel.IsSvnMergeMode))
+                SyncGridMergeInteraction();
+        }
+
+        /// <summary>SVN 分块模式：右键只用来选块，不产生左键式的单元格选中效果。</summary>
+        private void SyncGridMergeInteraction()
+        {
+            var vm = GetViewModel();
+            var svn = vm != null && vm.IsSvnMergeMode;
+
+            if (SrcDataGrid != null)
+                SrcDataGrid.SelectCellOnRightClick = !svn;
+            if (DstDataGrid != null)
+                DstDataGrid.SelectCellOnRightClick = !svn;
         }
 
         private void InitializeContainer()
@@ -201,6 +234,10 @@ namespace ExcelMerge.GUI.Views
 
         private void DataGrid_SelectedCellsChanged(object sender, FastWpfGrid.SelectionChangedEventArgs e)
         {
+            // 左键重新选格即取消右键块高亮；右键产生的选择变化随后会在菜单打开时重新高亮。
+            if (e.IsInvokedByUser)
+                ClearBlockHighlight();
+
             var grid = copyTargetGrid = sender as FastGridControl;
             if (grid == null)
                 return;
@@ -487,7 +524,7 @@ namespace ExcelMerge.GUI.Views
         }
 
         /// <summary>列同步：纯值列直接生成 patch；含结构列/行增删则登记为一个待保存操作。</summary>
-        private void ApplyColumnsIntent(
+        private bool ApplyColumnsIntent(
             HashSet<int> columns, ExcelDiffDirection direction, string targetPath, string targetSheet)
         {
             var colNames = string.Join("、", columns.OrderBy(c => c).Select(c => DiffGridModel.GetExcelColumnLetter(c) + "列"));
@@ -499,21 +536,20 @@ namespace ExcelMerge.GUI.Views
                 if (patches.Count == 0)
                 {
                     MessageBox.Show("该列没有可暂存的值差异。", "暂存合并", MessageBoxButton.OK, MessageBoxImage.Information);
-                    return;
+                    return false;
                 }
 
-                ApplyPatches(patches, description);
-                return;
+                return ApplyPatches(patches, description);
             }
 
             var preview = mergeOverlay.CreatePreviewPatches(SelectCellsForColumns(columns), direction);
-            QueuePendingApply(new PendingApply(
+            return QueuePendingApply(new PendingApply(
                 MergeApplyScope.Columns, direction, columns,
                 targetPath, targetSheet, description, currentSheetDiff, preview));
         }
 
         /// <summary>行同步：纯值行直接生成 patch；含新增/删除行或结构列则登记为一个待保存操作。</summary>
-        private void ApplyRowsIntent(
+        private bool ApplyRowsIntent(
             HashSet<int> rows, ExcelDiffDirection direction, string targetPath, string targetSheet)
         {
             var description = string.Format("同步 {0} 行", rows.Count);
@@ -524,21 +560,20 @@ namespace ExcelMerge.GUI.Views
                 if (patches.Count == 0)
                 {
                     MessageBox.Show("选中的行已没有可合并的值差异。", "暂存合并", MessageBoxButton.OK, MessageBoxImage.Information);
-                    return;
+                    return false;
                 }
 
-                ApplyPatches(patches, description);
-                return;
+                return ApplyPatches(patches, description);
             }
 
             var preview = mergeOverlay.CreatePreviewPatches(SelectCellsForRows(rows), direction);
-            QueuePendingApply(new PendingApply(
+            return QueuePendingApply(new PendingApply(
                 MergeApplyScope.Rows, direction, rows,
                 targetPath, targetSheet, description, currentSheetDiff, preview));
         }
 
         /// <summary>全量同步：纯值差异生成 patch；含行列结构则登记为一个待保存操作。</summary>
-        private void ApplyFullIntent(
+        private bool ApplyFullIntent(
             ExcelDiffDirection direction, string targetPath, string targetSheet)
         {
             if (!HasAnyStructuralDiff())
@@ -547,15 +582,14 @@ namespace ExcelMerge.GUI.Views
                 if (patches.Count == 0)
                 {
                     MessageBox.Show("没有可暂存的值差异。", "暂存合并", MessageBoxButton.OK, MessageBoxImage.Information);
-                    return;
+                    return false;
                 }
 
-                ApplyPatches(patches, "同步全部值差异");
-                return;
+                return ApplyPatches(patches, "同步全部值差异");
             }
 
             var preview = mergeOverlay.CreatePreviewPatches(SelectAllCells(), direction);
-            QueuePendingApply(new PendingApply(
+            return QueuePendingApply(new PendingApply(
                 MergeApplyScope.Full, direction, null,
                 targetPath, targetSheet, "同步全部差异（含结构）", currentSheetDiff, preview));
         }
@@ -596,8 +630,8 @@ namespace ExcelMerge.GUI.Views
             return MergeBlockBuilder.Build(currentSheetDiff, mergeOverlay, mergeSession, direction);
         }
 
-        /// <summary>当前光标所在的差异块；整表单块不需要光标。</summary>
-        private MergeBlock GetCurrentMergeBlock(MergeBlockPlan plan)
+        /// <summary>当前光标所在的差异块；整表单块不需要光标。优先用触发右键的网格定位。</summary>
+        private MergeBlock GetCurrentMergeBlock(MergeBlockPlan plan, FastGridControl sourceGrid)
         {
             if (plan == null || plan.Blocks.Count == 0)
                 return null;
@@ -605,7 +639,7 @@ namespace ExcelMerge.GUI.Views
             if (plan.Mode == MergeBlockMode.WholeSheet)
                 return plan.Blocks[0];
 
-            var cell = GetCurrentDiffCell();
+            var cell = GetCurrentDiffCell(sourceGrid);
             if (cell == null)
                 return null;
 
@@ -619,19 +653,15 @@ namespace ExcelMerge.GUI.Views
             return null;
         }
 
-        private ExcelCellDiff GetCurrentDiffCell()
+        private ExcelCellDiff GetCurrentDiffCell(FastGridControl sourceGrid)
         {
+            var fromSource = TryGetDiffCell(sourceGrid);
+            if (fromSource != null)
+                return fromSource;
+
             foreach (var grid in new[] { SrcDataGrid, DstDataGrid })
             {
-                var model = grid.Model as DiffGridModel;
-                if (model == null)
-                    continue;
-
-                var address = grid.CurrentCell;
-                if (!address.IsCell)
-                    continue;
-
-                var cell = model.GetCellDiffForVisualAddress(address);
+                var cell = TryGetDiffCell(grid);
                 if (cell != null)
                     return cell;
             }
@@ -639,14 +669,23 @@ namespace ExcelMerge.GUI.Views
             return null;
         }
 
-        private void ApplyBlockToDst_Click(object sender, RoutedEventArgs e)
+        private static ExcelCellDiff TryGetDiffCell(FastGridControl grid)
         {
-            ApplyCurrentMergeBlock(ExcelDiffDirection.SrcToDst);
+            var model = grid == null ? null : grid.Model as DiffGridModel;
+            if (model == null)
+                return null;
+
+            // 右键定位用命中的格子；键盘菜单等没有右键记录时退回当前格。
+            var address = grid.ContextMenuCell;
+            if (!address.IsCell)
+                address = grid.CurrentCell;
+
+            return address.IsCell ? model.GetCellDiffForVisualAddress(address) : null;
         }
 
-        private void ApplyBlockToSrc_Click(object sender, RoutedEventArgs e)
+        private void ApplyBlockToDst_Click(object sender, RoutedEventArgs e)
         {
-            ApplyCurrentMergeBlock(ExcelDiffDirection.DstToSrc);
+            ApplyCurrentMergeBlock(ExcelDiffDirection.SrcToDst, GetContextMenuGrid(sender));
         }
 
         private void ApplyWholeFileToDst_Click(object sender, RoutedEventArgs e)
@@ -654,13 +693,14 @@ namespace ExcelMerge.GUI.Views
             ApplyWholeFile(ExcelDiffDirection.SrcToDst);
         }
 
-        private void ApplyWholeFileToSrc_Click(object sender, RoutedEventArgs e)
+        private static FastGridControl GetContextMenuGrid(object sender)
         {
-            ApplyWholeFile(ExcelDiffDirection.DstToSrc);
+            var menu = sender is MenuItem ? (sender as MenuItem).Parent as ContextMenu : null;
+            return menu == null ? null : menu.PlacementTarget as FastGridControl;
         }
 
         /// <summary>采用光标所在块：行块走 ApplyRowsIntent，列块走 ApplyColumnsIntent，整表走全量。</summary>
-        private void ApplyCurrentMergeBlock(ExcelDiffDirection direction)
+        private void ApplyCurrentMergeBlock(ExcelDiffDirection direction, FastGridControl sourceGrid)
         {
             if (!CanApplyDirection(direction))
                 return;
@@ -673,7 +713,7 @@ namespace ExcelMerge.GUI.Views
                 return;
             }
 
-            var block = GetCurrentMergeBlock(plan);
+            var block = GetCurrentMergeBlock(plan, sourceGrid);
             if (block == null)
             {
                 MessageBox.Show(
@@ -691,18 +731,23 @@ namespace ExcelMerge.GUI.Views
                 ? DstSheetCombobox.SelectedItem
                 : SrcSheetCombobox.SelectedItem)?.ToString();
 
+            bool applied;
             switch (plan.Mode)
             {
                 case MergeBlockMode.Row:
-                    ApplyRowsIntent(new HashSet<int>(block.Indices), direction, targetPath, targetSheet);
+                    applied = ApplyRowsIntent(new HashSet<int>(block.Indices), direction, targetPath, targetSheet);
                     break;
                 case MergeBlockMode.Column:
-                    ApplyColumnsIntent(new HashSet<int>(block.Indices), direction, targetPath, targetSheet);
+                    applied = ApplyColumnsIntent(new HashSet<int>(block.Indices), direction, targetPath, targetSheet);
                     break;
                 default:
-                    ApplyFullIntent(direction, targetPath, targetSheet);
+                    applied = ApplyFullIntent(direction, targetPath, targetSheet);
                     break;
             }
+
+            // 块已暂存合并（从可操作列表消失）后，外框同步消失；取消/失败则保留。
+            if (applied)
+                ClearBlockHighlight();
         }
 
         /// <summary>采用整个文件：跳过选择判断，始终走全量同步。</summary>
@@ -718,10 +763,14 @@ namespace ExcelMerge.GUI.Views
                 ? DstSheetCombobox.SelectedItem
                 : SrcSheetCombobox.SelectedItem)?.ToString();
 
-            ApplyFullIntent(direction, targetPath, targetSheet);
+            if (ApplyFullIntent(direction, targetPath, targetSheet))
+                ClearBlockHighlight();
         }
 
-        /// <summary>SVN 分块菜单只在分块模式显示；普通对比保持原菜单不变。</summary>
+        /// <summary>
+        /// SVN 分块模式只保留两项：左表显示 Use this...，右表显示 Use other...；
+        /// 两种入口都执行左→右（历史副本 → 工作副本）。普通对比恢复原有菜单。
+        /// </summary>
         private void DataGrid_ContextMenuOpening(object sender, ContextMenuEventArgs e)
         {
             var grid = sender as FastGridControl;
@@ -732,13 +781,31 @@ namespace ExcelMerge.GUI.Views
             var vm = GetViewModel();
             var svn = vm != null && vm.IsSvnMergeMode;
 
+            if (svn)
+            {
+                var plan = BuildCurrentMergeBlockPlan(ExcelDiffDirection.SrcToDst);
+                var block = plan == null ? null : GetCurrentMergeBlock(plan, grid);
+
+                // 右键选块时，取消左键选中的单元格/行/列（两侧一起清空）。
+                if (block != null)
+                {
+                    SrcDataGrid.ClearSelection();
+                    DstDataGrid.ClearSelection();
+                }
+
+                UpdateBlockHighlight(plan, block);
+            }
+            else
+            {
+                ClearBlockHighlight();
+            }
+
             foreach (var entry in menu.Items)
             {
                 var separator = entry as Separator;
                 if (separator != null)
                 {
-                    if (Equals(separator.Tag, "SvnBlockSeparator"))
-                        separator.Visibility = svn ? Visibility.Visible : Visibility.Collapsed;
+                    separator.Visibility = svn ? Visibility.Collapsed : Visibility.Visible;
                     continue;
                 }
 
@@ -746,26 +813,86 @@ namespace ExcelMerge.GUI.Views
                 if (item == null)
                     continue;
 
-                var tag = item.Tag as string;
-                if (tag == null || !tag.StartsWith("SvnBlock", StringComparison.Ordinal))
-                    continue;
+                var isSvnItem = IsSvnMergeMenuItem(item);
+                item.Visibility = svn == isSvnItem ? Visibility.Visible : Visibility.Collapsed;
 
-                item.Visibility = svn ? Visibility.Visible : Visibility.Collapsed;
-                if (!svn)
-                    continue;
-
-                switch (tag)
-                {
-                    case "SvnBlockToDst":
-                    case "SvnWholeToDst":
-                        item.IsEnabled = vm.CanMergeToDst;
-                        break;
-                    case "SvnBlockToSrc":
-                    case "SvnWholeToSrc":
-                        item.IsEnabled = vm.CanMergeToSrc;
-                        break;
-                }
+                if (svn && isSvnItem)
+                    item.IsEnabled = vm.CanMergeToDst;
             }
+        }
+
+        private static bool IsSvnMergeMenuItem(MenuItem item)
+        {
+            var tag = item.Tag as string;
+            return tag == "SvnBlockToDst" || tag == "SvnWholeToDst";
+        }
+
+        /// <summary>右键选中的块用 2px 实线框标出；行块画满整行、列块画满整列，整表画全表。</summary>
+        private void UpdateBlockHighlight(MergeBlockPlan plan, MergeBlock block)
+        {
+            ClearBlockHighlight();
+            if (plan == null || block == null || currentSheetDiff == null || currentSheetDiff.Rows.Count == 0)
+                return;
+
+            var srcModel = SrcDataGrid.Model as DiffGridModel;
+            int visibleStart, visibleEnd;
+            if (srcModel == null || !srcModel.TryGetVisibleDiffRowRange(out visibleStart, out visibleEnd))
+                return;
+
+            int diffRowStart, diffRowEnd, diffColStart, diffColEnd;
+            switch (plan.Mode)
+            {
+                case MergeBlockMode.Row:
+                    diffRowStart = Math.Max(block.Start, visibleStart);
+                    diffRowEnd = Math.Min(block.End, visibleEnd);
+                    diffColStart = 0;
+                    diffColEnd = int.MaxValue; // 由各表格自己的列数决定
+                    break;
+
+                case MergeBlockMode.Column:
+                    diffRowStart = visibleStart;
+                    diffRowEnd = visibleEnd;
+                    diffColStart = block.Start;
+                    diffColEnd = block.End;
+                    break;
+
+                default:
+                    diffRowStart = visibleStart;
+                    diffRowEnd = visibleEnd;
+                    diffColStart = 0;
+                    diffColEnd = int.MaxValue;
+                    break;
+            }
+
+            if (diffRowEnd < diffRowStart)
+                return;
+
+            HighlightBlock(SrcDataGrid, diffRowStart, diffRowEnd, diffColStart, diffColEnd);
+            HighlightBlock(DstDataGrid, diffRowStart, diffRowEnd, diffColStart, diffColEnd);
+        }
+
+        private static void HighlightBlock(
+            FastGridControl grid, int modelRowStart, int modelRowEnd, int modelColStart, int modelColEnd)
+        {
+            var model = grid == null ? null : grid.Model as DiffGridModel;
+            if (model == null || model.ColumnCount <= 0)
+                return;
+
+            var columnEnd = modelColEnd == int.MaxValue ? model.ColumnCount - 1 : modelColEnd;
+            if (modelColStart < 0 || columnEnd < modelColStart)
+                return;
+
+            grid.SetBlockHighlight(
+                new FastGridCellAddress(modelRowStart, modelColStart),
+                new FastGridCellAddress(modelRowEnd, columnEnd));
+        }
+
+        private void ClearBlockHighlight()
+        {
+            if (SrcDataGrid != null)
+                SrcDataGrid.ClearBlockHighlight();
+            if (DstDataGrid != null)
+                DstDataGrid.ClearBlockHighlight();
         }
 
         /// <summary>选择器：当前网格选中的 diff 单元格。只选格，不生成 patch。</summary>
@@ -923,12 +1050,12 @@ namespace ExcelMerge.GUI.Views
             }
         }
 
-        private void ApplyPatches(List<CellPatch> patches, string description)
+        private bool ApplyPatches(List<CellPatch> patches, string description)
         {
             if (mergeSession == null || patches == null || patches.Count == 0)
             {
                 MessageBox.Show("没有可合并的差异。", "暂存合并", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
+                return false;
             }
 
             var targetPath = patches[0].Key.TargetFile;
@@ -938,23 +1065,24 @@ namespace ExcelMerge.GUI.Views
                 "暂存合并", MessageBoxButton.YesNo, MessageBoxImage.Question);
 
             if (confirm != MessageBoxResult.Yes)
-                return;
+                return false;
 
             var action = mergeSession.Apply(patches, description);
             UpdateMergeStats(action.Command, 1);
             InvalidateMergeCommand(action.Command);
             RefreshMiniMaps();
             RefreshMergeUi();
+            return true;
         }
 
         /// <summary>
         /// 结构级同步只登记为一个待保存操作（不拆成逐格 patch），
         /// 保存时才调用 ExcelDiffApplier 真正写盘；撤销会把它从会话中移除。
         /// </summary>
-        private void QueuePendingApply(PendingApply apply)
+        private bool QueuePendingApply(PendingApply apply)
         {
             if (mergeSession == null || apply == null)
-                return;
+                return false;
 
             // 允许多次暂存同一目标/方向/范围的结构同步；保存时合并成一次 applier 调用。
             foreach (var existing in mergeSession.PendingApplies)
@@ -969,7 +1097,7 @@ namespace ExcelMerge.GUI.Views
                     MessageBox.Show(
                         "暂存的结构同步必须保持同一目标、同一方向、同一范围；全量同步一次只能暂存一个。\n\n请先点击“保存”或撤销已有暂存。",
                         "暂存结构同步", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
+                    return false;
                 }
             }
 
@@ -982,7 +1110,7 @@ namespace ExcelMerge.GUI.Views
                 "暂存结构同步", MessageBoxButton.YesNo, MessageBoxImage.Question);
 
             if (confirm != MessageBoxResult.Yes)
-                return;
+                return false;
 
             mergeSession.QueueApply(apply);
 
@@ -991,6 +1119,7 @@ namespace ExcelMerge.GUI.Views
             InvalidateMergeCommand(previewCommand);
             RefreshMiniMaps();
             RefreshMergeUi();
+            return true;
         }
 
         private static MergeCommand CreatePreviewCommand(PendingApply apply)
@@ -1900,35 +2029,6 @@ namespace ExcelMerge.GUI.Views
         {
             pendingColumnGrid = grid;
             pendingColumnIndex = column;
-        }
-
-        private void ApplyColumnToDst_Click(object sender, RoutedEventArgs e)
-        {
-            ApplySingleColumn(SrcDataGrid, ExcelDiffDirection.SrcToDst);
-        }
-
-        private void ApplyColumnToSrc_Click(object sender, RoutedEventArgs e)
-        {
-            ApplySingleColumn(DstDataGrid, ExcelDiffDirection.DstToSrc);
-        }
-
-        private void ApplySingleColumn(FastGridControl grid, ExcelDiffDirection direction)
-        {
-            if (!CanApplyDirection(direction))
-                return;
-
-            var col = grid.CurrentCell.Column;
-            if (!col.HasValue)
-            {
-                MessageBox.Show("无法确定要同步的列，请先点击该列的表头单元格。", "同步本列", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-
-            var srcToDst = direction == ExcelDiffDirection.SrcToDst;
-            var targetPath = srcToDst ? DstPathTextBox.Text : SrcPathTextBox.Text;
-            var targetSheet = (srcToDst ? DstSheetCombobox.SelectedItem : SrcSheetCombobox.SelectedItem)?.ToString();
-
-            ApplyColumnsIntent(new HashSet<int> { col.Value }, direction, targetPath, targetSheet);
         }
 
         /// <summary>列的同步摘要（"同步本列/整列"确认弹窗用，不展示数据明细）。</summary>

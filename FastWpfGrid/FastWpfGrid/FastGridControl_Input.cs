@@ -353,6 +353,13 @@ namespace FastWpfGrid
             pt.Y *= DpiDetector.DpiYKoef;
             var cell = GetCellAddress(pt);
 
+            // 右键命中的格子单独记录：分块模式不改变选择，但菜单仍要定位到这块。
+            _contextMenuCell = IsRealCellInRange(cell) ? cell : FastGridCellAddress.Empty;
+
+            // SVN 分块模式：右键只用于选块（外框高亮），不产生左键式的单元格选中效果。
+            if (!SelectCellOnRightClick)
+                return;
+
             // 右键数据区外/表头：不改变选择。原实现会把越界 real 行直接写进
             // _currentCell，镜像同步的范围保护随即 return，造成单边清空、两侧脱钩。
             if (!IsRealCellInRange(cell))

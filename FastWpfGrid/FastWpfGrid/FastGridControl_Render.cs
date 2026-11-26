@@ -103,6 +103,8 @@ namespace FastWpfGrid
                     if (!ShouldDrawColumnHeader(col)) continue;
                     RenderColumnHeader(col);
                 }
+
+                RenderBlockHighlight();
             }
             if (_isInvalidatedAll)
             {
@@ -111,8 +113,49 @@ namespace FastWpfGrid
             ClearInvalidation();
         }
 
-        private void RenderGridHeader()
+        private static readonly Color BlockHighlightColor = Color.FromRgb(0xFF, 0x7A, 0x00);
+        private const int BlockHighlightThickness = 2;
+
+        /// <summary>在块边界画 2px 橙色实线框；按可见区域裁剪，避免大块拖动滚动条时画全量线。</summary>
+        private void RenderBlockHighlight()
         {
+            if (_drawBuffer == null ||
+                !_blockHighlightStart.HasValue || !_blockHighlightEnd.HasValue)
+                return;
+
+            var start = ModelToReal(_blockHighlightStart.Value);
+            var end = ModelToReal(_blockHighlightEnd.Value);
+            if (!start.IsCell || !end.IsCell)
+                return;
+
+            int row1 = Math.Min(start.Row.Value, end.Row.Value);
+            int row2 = Math.Max(start.Row.Value, end.Row.Value);
+            int col1 = Math.Min(start.Column.Value, end.Column.Value);
+            int col2 = Math.Max(start.Column.Value, end.Column.Value);
+
+            var topLeft = GetCellRect(row1, col1);
+            var bottomRight = GetCellRect(row2, col2);
+
+            int left = Math.Max(topLeft.Left, HeaderWidth);
+            int top = Math.Max(topLeft.Top, HeaderHeight);
+            int right = Math.Min(bottomRight.Right, _drawBuffer.PixelWidth - 1);
+            int bottom = Math.Min(bottomRight.Bottom, _drawBuffer.PixelHeight - 1);
+            if (right <= left || bottom <= top)
+                return;
+
+            for (int i = 0; i < BlockHighlightThickness; i++)
+            {
+                int l = left + i, t = top + i, r = right - i, b = bottom - i;
+                if (r <= l || b <= t) break;
+
+                _drawBuffer.DrawLine(l, t, r, t, BlockHighlightColor);
+                _drawBuffer.DrawLine(l, b, r, b, BlockHighlightColor);
+                _drawBuffer.DrawLine(l, t, l, b, BlockHighlightColor);
+                _drawBuffer.DrawLine(r, t, r, b, BlockHighlightColor);
+            }
+        }
+
+        private void RenderGridHeader()        {
             if (Model == null) return;
             var cell = Model.GetGridHeader(this);
             var rect = GetGridHeaderRect();

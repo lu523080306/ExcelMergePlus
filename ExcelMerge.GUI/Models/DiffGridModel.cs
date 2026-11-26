@@ -417,6 +417,37 @@ namespace ExcelMerge.GUI.Models
             return SheetDiff.Rows.ContainsKey(real) ? real : -1;
         }
 
+        /// <summary>
+        /// 当前显示下仍可见的 diff 行号范围（“只显示差异”/大表窗口隐藏的行不计入）。
+        /// 未隐藏任何行时返回 0..RowCount-1。
+        /// </summary>
+        public bool TryGetVisibleDiffRowRange(out int start, out int end)
+        {
+            if (rowCount <= 0)
+            {
+                start = 0;
+                end = -1;
+                return false;
+            }
+
+            if (diffToVisualRow.Count == 0)
+            {
+                start = 0;
+                end = rowCount - 1;
+                return true;
+            }
+
+            start = int.MaxValue;
+            end = int.MinValue;
+            foreach (var diffRow in diffToVisualRow.Keys)
+            {
+                if (diffRow < start) start = diffRow;
+                if (diffRow > end) end = diffRow;
+            }
+
+            return start <= end;
+        }
+
         private FastGridCellAddress GetVisualCellAddress(FastGridCellAddress realCellAddress)
         {
             if (realCellAddress.IsEmpty)

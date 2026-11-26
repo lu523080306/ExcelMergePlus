@@ -44,6 +44,27 @@ namespace FastWpfGrid
 
         private bool _isReadOnly;
 
+        // 块高亮外框（模型坐标）：用于右侧差异块的 2px 实线框，null 表示不画。
+        private FastGridCellAddress? _blockHighlightStart;
+        private FastGridCellAddress? _blockHighlightEnd;
+
+        // 右键命中的格子（即使不改变选择也记录），供右键菜单定位使用。
+        private FastGridCellAddress _contextMenuCell = FastGridCellAddress.Empty;
+        private bool _selectCellOnRightClick = true;
+
+        /// <summary>右键是否像左键一样改变单元格选择；SVN 分块模式下关闭，只看块高亮。</summary>
+        public bool SelectCellOnRightClick
+        {
+            get { return _selectCellOnRightClick; }
+            set { _selectCellOnRightClick = value; }
+        }
+
+        /// <summary>最近一次右键命中的数据格；右键落在数据区外时为 Empty。</summary>
+        public FastGridCellAddress ContextMenuCell
+        {
+            get { return _contextMenuCell; }
+        }
+
         private static Dictionary<string, ImageHolder> _imageCache = new Dictionary<string, ImageHolder>();
 
         public double VerticalScrollBarOffset
@@ -360,6 +381,26 @@ namespace FastWpfGrid
             SetScrollbarMargin();
             FixScrollPosition();
             InvalidateAll();
+        }
+
+        /// <summary>
+        /// 用模型坐标设置块高亮外框（左上/右下两个格）；任一为空则取消。
+        /// 只影响绘制，不改变选择。
+        /// </summary>
+        public void SetBlockHighlight(FastGridCellAddress? startModelCell, FastGridCellAddress? endModelCell)
+        {
+            if (Nullable.Equals(_blockHighlightStart, startModelCell) &&
+                Nullable.Equals(_blockHighlightEnd, endModelCell))
+                return;
+
+            _blockHighlightStart = startModelCell;
+            _blockHighlightEnd = endModelCell;
+            InvalidateAll();
+        }
+
+        public void ClearBlockHighlight()
+        {
+            SetBlockHighlight(null, null);
         }
 
         public void ClearRowSizeOverrides()
