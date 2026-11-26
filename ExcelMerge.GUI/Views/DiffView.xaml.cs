@@ -1043,14 +1043,15 @@ namespace ExcelMerge.GUI.Views
                 return false;
             }
 
-            var targetPath = patches[0].Key.TargetFile;
-            var confirm = MessageBox.Show(
-                string.Format("将 {0} 个差异格暂存到内存（{1}）。\n目标文件: {2}\n\n点击“保存”后才会写入文件；可用“撤销”移除。",
-                    patches.Count, description, targetPath),
-                "暂存合并", MessageBoxButton.YesNo, MessageBoxImage.Question);
-
-            if (confirm != MessageBoxResult.Yes)
-                return false;
+            // 合并确认弹窗暂时关闭，便于连续合并；排查问题时取消下面注释即可恢复。
+            // var targetPath = patches[0].Key.TargetFile;
+            // var confirm = MessageBox.Show(
+            //     string.Format("将 {0} 个差异格暂存到内存（{1}）。\n目标文件: {2}\n\n点击“保存”后才会写入文件；可用“撤销”移除。",
+            //         patches.Count, description, targetPath),
+            //     "暂存合并", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            //
+            // if (confirm != MessageBoxResult.Yes)
+            //     return false;
 
             var action = mergeSession.Apply(patches, description);
             UpdateMergeStats(action.Command, 1);
@@ -1088,14 +1089,15 @@ namespace ExcelMerge.GUI.Views
 
             apply = FilterNewPreviewPatches(apply);
 
-            var confirm = MessageBox.Show(
-                "该同步包含新增/删除行列，将先暂存为待保存操作。\n" + apply.Description +
-                "\n目标文件: " + apply.TargetFile +
-                "\n\n值差异会立即预览；行列增删保存后才生效；可用“撤销”移除。",
-                "暂存结构同步", MessageBoxButton.YesNo, MessageBoxImage.Question);
-
-            if (confirm != MessageBoxResult.Yes)
-                return false;
+            // 结构合并确认弹窗暂时关闭；排查问题时取消下面注释即可恢复。
+            // var confirm = MessageBox.Show(
+            //     "该同步包含新增/删除行列，将先暂存为待保存操作。\n" + apply.Description +
+            //     "\n目标文件: " + apply.TargetFile +
+            //     "\n\n值差异会立即预览；行列增删保存后才生效；可用“撤销”移除。",
+            //     "暂存结构同步", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            //
+            // if (confirm != MessageBoxResult.Yes)
+            //     return false;
 
             mergeSession.QueueApply(apply);
 
@@ -1158,8 +1160,9 @@ namespace ExcelMerge.GUI.Views
                 return true;
             }
 
-            if (confirm && !ConfirmSave())
-                return false;
+            // 保存确认弹窗暂时关闭；排查问题时取消下面注释即可恢复。
+            // if (confirm && !ConfirmSave())
+            //     return false;
 
             if (!ConfirmAllTargetsUnchanged())
                 return false;
