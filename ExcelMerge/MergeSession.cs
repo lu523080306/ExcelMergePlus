@@ -292,6 +292,28 @@ namespace ExcelMerge
             get { return patches.Count + pendingApplies.Count; }
         }
 
+        /// <summary>
+        /// 待保存改动涉及的目标文件（值级 patch + 待执行结构同步）。
+        /// GUI 用它判断左右哪一侧需要显示“未保存 *”标记。
+        /// </summary>
+        public ICollection<string> GetPendingTargetFiles()
+        {
+            var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var key in patches.Keys)
+            {
+                if (!string.IsNullOrEmpty(key.TargetFile))
+                    targets.Add(key.TargetFile);
+            }
+
+            foreach (var apply in pendingApplies)
+            {
+                if (apply != null && !string.IsNullOrEmpty(apply.TargetFile))
+                    targets.Add(apply.TargetFile);
+            }
+
+            return targets;
+        }
+
         /// <summary>每次会话内容变化都会递增；显示层用它判断缓存的行状态是否过期。</summary>
         public int Version { get; private set; }
 

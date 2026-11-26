@@ -34,6 +34,10 @@ internal static class MergeSessionProbe
         Check("apply 后 count=1", session.Count == 1);
         Check("apply 后值=1", session.TryGetPatch(key, out got) && got.Value == "1");
 
+        var pendingTargets = session.GetPendingTargetFiles();
+        Check("待保存目标只含 dst 文件",
+            pendingTargets.Count == 1 && pendingTargets.Contains(@"C:\T\dst.xlsx"));
+
         session.Apply(new[] { Patch(key, "2") }, "再次合并 A1");
         Check("重复合并后值=2", session.TryGetPatch(key, out got) && got.Value == "2");
 
@@ -125,6 +129,18 @@ internal static class MergeSessionProbe
         session.Undo();
         Check("撤销回落到已保存值",
             session.TryGetPatch(savedKey, out got) && got.Value == "saved");
+
+        session.Apply(new[]
+        {
+            Patch(new CellKey(@"C:\T\dst.xlsx", "Sheet1", 4, 4), "a"),
+            Patch(new CellKey(@"C:\T\src.xlsx", "Sheet1", 4, 4), "b"),
+        }, "两侧合并");
+        var bothTargets = session.GetPendingTargetFiles();
+        Check("待保存目标可同时包含两侧",
+            bothTargets.Count == 2 &&
+            bothTargets.Contains(@"C:\T\dst.xlsx") &&
+            bothTargets.Contains(@"c:\t\SRC.xlsx"));
+        session.Undo();
 
         session.Clear();
         Check("Clear 清空状态", session.Count == 0 && !session.CanUndo && !session.CanRedo && !session.HasChanges);

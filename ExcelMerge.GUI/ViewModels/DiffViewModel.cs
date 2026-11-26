@@ -202,6 +202,22 @@ namespace ExcelMerge.GUI.ViewModels
             private set { SetProperty(ref pendingMergeCount, value); }
         }
 
+        private bool srcHasPendingChanges;
+        /// <summary>左侧文件是否有未保存的合并改动（显示“*”标记）。</summary>
+        public bool SrcHasPendingChanges
+        {
+            get { return srcHasPendingChanges; }
+            private set { SetProperty(ref srcHasPendingChanges, value); }
+        }
+
+        private bool dstHasPendingChanges;
+        /// <summary>右侧文件是否有未保存的合并改动（显示“*”标记）。</summary>
+        public bool DstHasPendingChanges
+        {
+            get { return dstHasPendingChanges; }
+            private set { SetProperty(ref dstHasPendingChanges, value); }
+        }
+
         private DragAcceptDescription description;
         public DragAcceptDescription Description
         {
@@ -243,12 +259,20 @@ namespace ExcelMerge.GUI.ViewModels
             RemovedRowCount = summary.RemovedRowCount;
         }
 
-        public void UpdateMergeState(bool canUndo, bool canRedo, bool hasPendingChanges, int pendingCount)
+        public void UpdateMergeState(
+            bool canUndo,
+            bool canRedo,
+            bool hasPendingChanges,
+            int pendingCount,
+            bool srcHasPendingChanges,
+            bool dstHasPendingChanges)
         {
             CanUndo = canUndo;
             CanRedo = canRedo;
             HasPendingMergeChanges = hasPendingChanges;
             PendingMergeCount = pendingCount;
+            SrcHasPendingChanges = srcHasPendingChanges;
+            DstHasPendingChanges = dstHasPendingChanges;
         }
 
         public void AddSheetDiff(ExcelSheetDiff diff)

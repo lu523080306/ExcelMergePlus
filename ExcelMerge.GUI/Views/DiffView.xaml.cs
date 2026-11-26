@@ -439,21 +439,6 @@ namespace ExcelMerge.GUI.Views
             ApplyDiff(ExcelDiffDirection.DstToSrc);
         }
 
-        private void SaveMergeButton_Click(object sender, RoutedEventArgs e)
-        {
-            SavePendingChanges(true);
-        }
-
-        private void UndoMergeButton_Click(object sender, RoutedEventArgs e)
-        {
-            UndoMerge();
-        }
-
-        private void RedoMergeButton_Click(object sender, RoutedEventArgs e)
-        {
-            RedoMerge();
-        }
-
         private void ApplyDiff(ExcelDiffDirection direction)
         {
             if (!CanApplyDirection(direction))
@@ -1846,13 +1831,46 @@ namespace ExcelMerge.GUI.Views
                 return;
 
             if (mergeSession == null)
-                vm.UpdateMergeState(false, false, false, 0);
-            else
-                vm.UpdateMergeState(
-                    mergeSession.CanUndo,
-                    mergeSession.CanRedo,
-                    mergeSession.HasChanges,
-                    mergeSession.Count);
+            {
+                vm.UpdateMergeState(false, false, false, 0, false, false);
+                return;
+            }
+
+            vm.UpdateMergeState(
+                mergeSession.CanUndo,
+                mergeSession.CanRedo,
+                mergeSession.HasChanges,
+                mergeSession.Count,
+                HasPendingChangesFor(SrcPathTextBox.Text),
+                HasPendingChangesFor(DstPathTextBox.Text));
+        }
+
+        /// <summary>待保存改动的目标文件是否就是这一侧（用于路径框旁的“未保存 *”标记）。</summary>
+        private bool HasPendingChangesFor(string path)
+        {
+            if (string.IsNullOrEmpty(path))
+                return false;
+
+            foreach (var target in mergeSession.GetPendingTargetFiles())
+            {
+                if (string.Equals(target, path, StringComparison.OrdinalIgnoreCase))
+                    return true;
+
+                try
+                {
+                    if (string.Equals(
+                        Path.GetFullPath(target),
+                        Path.GetFullPath(path),
+                        StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+                catch
+                {
+                    // 非法路径：按字符串比较结果为准。
+                }
+            }
+
+            return false;
         }
 
         /// <summary>重新对比前处理暂存改动：保存 / 丢弃 / 取消。</summary>
@@ -3094,6 +3112,37 @@ namespace ExcelMerge.GUI.Views
                         }
                     }
                     break;
+                case Key.S:
+                    {
+                        if (IsCtrlDown() && mergeSession != null && mergeSession.HasChanges)
+                        {
+                            SavePendingChanges(true);
+                            e.Handled = true;
+                        }
+                    }
+                    break;
+                case Key.Z:
+                    {
+                        // 焦点在输入框时让位给文本框自身的撤销。
+                        if (IsCtrlDown() && !IsTextInputFocused() &&
+                            mergeSession != null && mergeSession.CanUndo)
+                        {
+                            UndoMerge();
+                            e.Handled = true;
+                        }
+                    }
+                    break;
+                case Key.Y:
+                    {
+                        // 焦点在输入框时让位给文本框自身的重做。
+                        if (IsCtrlDown() && !IsTextInputFocused() &&
+                            mergeSession != null && mergeSession.CanRedo)
+                        {
+                            RedoMerge();
+                            e.Handled = true;
+                        }
+                    }
+                    break;
                 case Key.PageDown:
                     {
                         if (Keyboard.IsKeyDown(Key.LeftCtrl))
@@ -3113,6 +3162,17 @@ namespace ExcelMerge.GUI.Views
                     }
                     break;
             }
+        }
+
+        private static bool IsCtrlDown()
+        {
+            return Keyboard.IsKeyDown(Key.LeftCtrl) || Keyboard.IsKeyDown(Key.RightCtrl);
+        }
+
+        /// <summary>焦点是否在可编辑文本框中（可编辑 ComboBox 的内部焦点也是 TextBox）。</summary>
+        private static bool IsTextInputFocused()
+        {
+            return Keyboard.FocusedElement is TextBox;
         }
 
         private void ShowLog()
