@@ -42,6 +42,7 @@ for %%P in (
   OverlayProbe
   ReaderEquivalenceProbe
   MySaveProbe
+  MirrorAttributeProbe
   SheetReuseProbe
   XlsxDirectWriteProbe
   CreateRowProbe
@@ -91,6 +92,10 @@ if errorlevel 1 set "RC=1"
 
 echo --- MySaveProbe ---
 "%BIN%\MySaveProbe.exe" "%FIX%\probe_myL.xlsx" "%FIX%\probe_myR.xlsx"
+if errorlevel 1 set "RC=1"
+
+echo --- MirrorAttributeProbe ---
+"%BIN%\MirrorAttributeProbe.exe" "%FIX%\probe_myL.xlsx" "%FIX%\probe_myR.xlsx"
 if errorlevel 1 set "RC=1"
 
 echo --- SheetReuseProbe ---

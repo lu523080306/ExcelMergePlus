@@ -70,7 +70,13 @@ namespace ExcelMerge
                 {
                     try
                     {
+                        // 属性必须以目标本身为准：SVN 传给外部 diff 的历史副本是只读的，
+                        // File.Copy 会把只读位复制到 temp，File.Replace 又让目标完整继承 temp 的属性，
+                        // 结果“内容已和 BASE 一致、文件却变成只读”。
+                        var targetAttributes = File.GetAttributes(target);
+
                         File.Copy(source, temp, true);
+                        File.SetAttributes(temp, targetAttributes);
                         File.Replace(temp, target, backup, true);
                         return true;
                     }
