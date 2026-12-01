@@ -736,7 +736,17 @@ namespace ExcelMerge.GUI.Properties {
                 return ResourceManager.GetString("Msg_ReadingFiles", resourceCulture);
             }
         }
-        
+
+        /// <summary>
+        ///   Comparing Files ... に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_ComparingFiles {
+            get {
+                return ResourceManager.GetString("Msg_ComparingFiles", resourceCulture);
+            }
+        }
+
+
         /// <summary>
         ///   Not be displayed に類似しているローカライズされた文字列を検索します。
         /// </summary>
