@@ -95,9 +95,14 @@ namespace ExcelMerge
     {
         public HashSet<int> IgnoreColumns { get; private set; }
 
-        public RowComparer(HashSet<int> ignoreColumns)
+        private readonly bool ignoreCase;
+        private readonly bool ignoreWhitespace;
+
+        public RowComparer(HashSet<int> ignoreColumns, bool ignoreCase = false, bool ignoreWhitespace = false)
         {
             IgnoreColumns = ignoreColumns;
+            this.ignoreCase = ignoreCase;
+            this.ignoreWhitespace = ignoreWhitespace;
         }
 
         public bool Equals(ExcelRow x, ExcelRow y)
@@ -118,7 +123,7 @@ namespace ExcelMerge
                 if (IgnoreColumns.Contains(i))
                     continue;
 
-                if (!string.Equals(x.Cells[i].Value, y.Cells[i].Value, StringComparison.Ordinal))
+                if (!ValueComparison.AreEqual(x.Cells[i].Value, y.Cells[i].Value, ignoreCase, ignoreWhitespace))
                     return false;
             }
 
@@ -147,7 +152,7 @@ namespace ExcelMerge
                 // 只跳过被忽略的列；index 必须每格前进，否则遇到第一个忽略列后
                 // 后面的格子会全部被跳过，哈希退化成前缀比较。
                 if (!IgnoreColumns.Contains(index))
-                    hash = hash * 13 + cell.Value.GetHashCode();
+                    hash = hash * 13 + ValueComparison.GetHashCode(cell.Value, ignoreCase, ignoreWhitespace);
 
                 index++;
             }

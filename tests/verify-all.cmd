@@ -46,6 +46,7 @@ for %%P in (
   SheetReuseProbe
   XlsxDirectWriteProbe
   CreateRowProbe
+  CompareOptionsProbe
 ) do (
   "%CSC%" /nologo /t:exe /out:"%BIN%\%%P.exe" "%PROBES%\%%P.cs" %REFS% >nul
   if errorlevel 1 (
@@ -80,6 +81,7 @@ for %%P in (
   MiniMapProbe
   OverlayProbe
   XlsxDirectWriteProbe
+  CompareOptionsProbe
 ) do (
   echo --- %%P ---
   "%BIN%\%%P.exe"

@@ -800,4 +800,13 @@
   <data name="ListSeparator_Semicolon" xml:space="preserve">
     <value>；</value>
   </data>
+  <data name="GroupBox_CompareSetting" xml:space="preserve">
+    <value>比較設定</value>
+  </data>
+  <data name="Label_CompareIgnoreCase" xml:space="preserve">
+    <value>大文字と小文字を区別しない</value>
+  </data>
+  <data name="Label_CompareIgnoreWhitespace" xml:space="preserve">
+    <value>前後の空白を無視</value>
+  </data>
 </root>

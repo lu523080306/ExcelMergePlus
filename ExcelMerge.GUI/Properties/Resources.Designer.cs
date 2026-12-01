@@ -1978,5 +1978,32 @@ namespace ExcelMerge.GUI.Properties {
             }
         }
 
+        /// <summary>
+        ///   Comparison に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string GroupBox_CompareSetting {
+            get {
+                return ResourceManager.GetString("GroupBox_CompareSetting", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Ignore case に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Label_CompareIgnoreCase {
+            get {
+                return ResourceManager.GetString("Label_CompareIgnoreCase", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Ignore leading/trailing whitespace に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Label_CompareIgnoreWhitespace {
+            get {
+                return ResourceManager.GetString("Label_CompareIgnoreWhitespace", resourceCulture);
+            }
+        }
+
     }
 }

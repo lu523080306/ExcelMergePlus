@@ -135,7 +135,10 @@ namespace ExcelMerge
 
             var option = new DiffOption<ExcelRow>();
             option.EqualityComparer =
-                new RowComparer(new HashSet<int>(columnStatusMap.Where(i => i.Value != ExcelColumnStatus.None).Select(i => i.Key)));
+                new RowComparer(
+                    new HashSet<int>(columnStatusMap.Where(i => i.Value != ExcelColumnStatus.None).Select(i => i.Key)),
+                    config.IgnoreCase,
+                    config.IgnoreWhitespace);
 
             // 不再原地改写 ExcelSheet.Rows：构建列对齐后的行副本。
             // 这样同一份已读取的 Sheet 可以安全复用于多次 diff（切换 Sheet 缓存）。
@@ -152,7 +155,7 @@ namespace ExcelMerge
             sheetDiff.SrcSheet = src;
             sheetDiff.DstSheet = dst;
             sheetDiff.ColumnStatusMap = columnStatusMap;
-            DiffCells(resultArray, sheetDiff, columnStatusMap);
+            DiffCells(resultArray, sheetDiff, columnStatusMap, config);
 
             return sheetDiff;
         }
@@ -195,7 +198,7 @@ namespace ExcelMerge
 
             if (config.SrcHeaderIndex >= 0)
             {
-                option.EqualityComparer = new HeaderComparer();
+                option.EqualityComparer = new HeaderComparer(config.IgnoreCase, config.IgnoreWhitespace);
                 foreach (var sc in srcColumns)
                     sc.HeaderIndex = config.SrcHeaderIndex;
             }
@@ -250,17 +253,18 @@ namespace ExcelMerge
         }
 
         private static void DiffCells(
-            IEnumerable<DiffResult<ExcelRow>> results, ExcelSheetDiff sheetDiff, Dictionary<int, ExcelColumnStatus> columnStatusMap)
+            IEnumerable<DiffResult<ExcelRow>> results, ExcelSheetDiff sheetDiff,
+            Dictionary<int, ExcelColumnStatus> columnStatusMap, ExcelSheetDiffConfig config)
         {
             foreach (var result in results)
             {
                 switch (result.Status)
                 {
                     case DiffStatus.Equal:
-                        DiffCellsCaseEqual(result, sheetDiff, columnStatusMap);
+                        DiffCellsCaseEqual(result, sheetDiff, columnStatusMap, config);
                         break;
                     case DiffStatus.Modified:
-                        DiffCellsCaseEqual(result, sheetDiff, columnStatusMap);
+                        DiffCellsCaseEqual(result, sheetDiff, columnStatusMap, config);
                         break;
                     case DiffStatus.Deleted:
                         DiffCellsCaseDeleted(result, sheetDiff, columnStatusMap);
@@ -290,7 +294,8 @@ namespace ExcelMerge
         }
 
         private static void DiffCellsCaseEqual(
-            DiffResult<ExcelRow> result, ExcelSheetDiff sheetDiff, Dictionary<int, ExcelColumnStatus> columnStatusMap)
+            DiffResult<ExcelRow> result, ExcelSheetDiff sheetDiff,
+            Dictionary<int, ExcelColumnStatus> columnStatusMap, ExcelSheetDiffConfig config)
         {
             var row = sheetDiff.CreateRow(result.Obj1, result.Obj2);
 
@@ -303,7 +308,7 @@ namespace ExcelMerge
 
                 if (srcCell != null && dstCell != null)
                 {
-                    var status = srcCell.Value.Equals(dstCell.Value) ? ExcelCellStatus.None : ExcelCellStatus.Modified;
+                    var status = ValueComparison.AreEqual(srcCell.Value, dstCell.Value, config.IgnoreCase, config.IgnoreWhitespace) ? ExcelCellStatus.None : ExcelCellStatus.Modified;
                     if (columnStatusMap[columnIndex] == ExcelColumnStatus.Deleted)
                         status = ExcelCellStatus.Removed;
                     else if (columnStatusMap[columnIndex] == ExcelColumnStatus.Inserted)

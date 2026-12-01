@@ -126,6 +126,9 @@ namespace ExcelMerge.GUI.Views
         {
             var config = new ExcelSheetDiffConfig();
 
+            config.IgnoreCase = App.Instance.Setting.CompareIgnoreCase;
+            config.IgnoreWhitespace = App.Instance.Setting.CompareIgnoreWhitespace;
+
             config.SrcSheetIndex = SrcSheetCombobox.SelectedIndex;
             config.DstSheetIndex = DstSheetCombobox.SelectedIndex;
 
@@ -2336,6 +2339,9 @@ namespace ExcelMerge.GUI.Views
             else
             {
                 diffConfig = new ExcelSheetDiffConfig();
+
+                diffConfig.IgnoreCase = App.Instance.Setting.CompareIgnoreCase;
+                diffConfig.IgnoreWhitespace = App.Instance.Setting.CompareIgnoreWhitespace;
 
                 diffConfig.SrcSheetIndex = Math.Max(SrcSheetCombobox.SelectedIndex, 0);
                 diffConfig.DstSheetIndex = Math.Max(DstSheetCombobox.SelectedIndex, 0);

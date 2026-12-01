@@ -69,17 +69,27 @@ namespace ExcelMerge
 
     internal class HeaderComparer : IEqualityComparer<ExcelColumn>
     {
+        private readonly bool ignoreCase;
+        private readonly bool ignoreWhitespace;
+
+        public HeaderComparer(bool ignoreCase = false, bool ignoreWhitespace = false)
+        {
+            this.ignoreCase = ignoreCase;
+            this.ignoreWhitespace = ignoreWhitespace;
+        }
+
         public bool Equals(ExcelColumn x, ExcelColumn y)
         {
             var valueX = x.Cells.ElementAtOrDefault(x.HeaderIndex)?.Value ?? string.Empty;
             var valueY = y.Cells.ElementAtOrDefault(y.HeaderIndex)?.Value ?? string.Empty;
 
-            return valueX.Equals(valueY);
+            return ValueComparison.AreEqual(valueX, valueY, ignoreCase, ignoreWhitespace);
         }
 
         public int GetHashCode(ExcelColumn obj)
         {
-            return obj.Cells.ElementAtOrDefault(obj.HeaderIndex)?.Value.GetHashCode() ?? string.Empty.GetHashCode();
+            var value = obj.Cells.ElementAtOrDefault(obj.HeaderIndex)?.Value ?? string.Empty;
+            return ValueComparison.GetHashCode(value, ignoreCase, ignoreWhitespace);
         }
     }
 }

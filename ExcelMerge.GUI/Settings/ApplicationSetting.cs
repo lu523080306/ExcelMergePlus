@@ -54,6 +54,22 @@ namespace ExcelMerge.GUI.Settings
             set { SetProperty(ref notifyEqual, value); }
         }
 
+        private bool compareIgnoreCase;
+        /// <summary>值比较时忽略大小写（默认关闭，保持严格比较）。</summary>
+        public bool CompareIgnoreCase
+        {
+            get { return compareIgnoreCase; }
+            set { SetProperty(ref compareIgnoreCase, value); }
+        }
+
+        private bool compareIgnoreWhitespace;
+        /// <summary>值比较时忽略首尾空白（默认关闭，保持严格比较）。</summary>
+        public bool CompareIgnoreWhitespace
+        {
+            get { return compareIgnoreWhitespace; }
+            set { SetProperty(ref compareIgnoreWhitespace, value); }
+        }
+
         private bool alwaysExpandCellDiff;
         public bool AlwaysExpandCellDiff
         {

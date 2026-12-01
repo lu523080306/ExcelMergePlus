@@ -85,6 +85,38 @@
           </StackPanel>
         </GroupBox>
 
+        <GroupBox Header="{x:Static props:Resources.GroupBox_CompareSetting}" Margin="3">
+          <StackPanel Orientation="Vertical">
+
+            <Grid Margin="3">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="30*"/>
+                <ColumnDefinition Width="70*"/>
+              </Grid.ColumnDefinitions>
+              <Label Grid.Column="0"
+                     VerticalAlignment="Center"
+                     Content="{x:Static props:Resources.Label_CompareIgnoreCase}"/>
+              <CheckBox Grid.Column="1"
+                        VerticalAlignment="Center"
+                        IsChecked="{Binding Setting.CompareIgnoreCase}"/>
+            </Grid>
+
+            <Grid Margin="3">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="30*"/>
+                <ColumnDefinition Width="70*"/>
+              </Grid.ColumnDefinitions>
+              <Label Grid.Column="0"
+                     VerticalAlignment="Center"
+                     Content="{x:Static props:Resources.Label_CompareIgnoreWhitespace}"/>
+              <CheckBox Grid.Column="1"
+                        VerticalAlignment="Center"
+                        IsChecked="{Binding Setting.CompareIgnoreWhitespace}"/>
+            </Grid>
+
+          </StackPanel>
+        </GroupBox>
+
         <GroupBox Header="{x:Static props:Resources.GroupBox_Behavior}" Margin="3">
           <StackPanel Orientation="Vertical">
 
