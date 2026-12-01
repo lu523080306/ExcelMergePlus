@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Microsoft.Practices.Unity;
 using FastWpfGrid;
 using NetDiff;
@@ -28,6 +29,8 @@ namespace ExcelMerge.GUI.Views
         private FastGridControl pendingColumnGrid;
         private int? pendingColumnIndex;
         private bool isLock;
+        // 下拉框切换 Sheet 已排队，等待下拉框完成选择处理后再执行对比。
+        private bool isSheetSwitchPending;
         private const string srcKey = "src";
         private const string dstKey = "dst";
 
@@ -2692,21 +2695,72 @@ namespace ExcelMerge.GUI.Views
             ExecuteDiff(specificSheetDiff: diffInfo.SheetDiff);
         }
 
-        private void ShowNextSheetDiff()
+        /// <summary>
+        /// 手动从下拉框切换 Sheet：与“上一个/下一个表格”一致，两侧按同一序号成对切换，
+        /// 然后重新读取并对比。任一文件没有该序号的 Sheet 时不切换，保持两侧成对。
+        /// 初始化绑定与 ExecuteDiff 回写 SelectedIndex 也会触发本事件，需过滤防重入。
+        /// </summary>
+        private void SheetCombobox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
         {
-            if (isLock)
+            if (!IsLoaded || isLock || isSheetSwitchPending || currentSheetDiff == null)
                 return;
 
-            if (SrcSheetCombobox.SelectedIndex + 1 >= SrcSheetCombobox.Items.Count ||
-                DstSheetCombobox.SelectedIndex + 1 >= DstSheetCombobox.Items.Count)
+            var combo = sender as ComboBox;
+            var vm = GetViewModel();
+            if (combo == null || vm == null || combo.SelectedIndex < 0)
                 return;
 
+            // ExecuteDiff 会把两侧 SelectedIndex 回写成当前 diff 的 Sheet；已是该状态时忽略。
+            var currentSrcIndex = vm.GetSrcSheetIndex(currentSheetDiff.SrcSheet.Name);
+            var currentDstIndex = vm.GetDstSheetIndex(currentSheetDiff.DstSheet.Name);
+            if (SrcSheetCombobox.SelectedIndex == currentSrcIndex &&
+                DstSheetCombobox.SelectedIndex == currentDstIndex)
+                return;
+
+            var index = combo.SelectedIndex;
+            isSheetSwitchPending = true;
+
+            // 不能在这里同步执行 ExecuteDiff：SelectionChanged 尚未返回时下拉框仍持有
+            // 鼠标捕获，期间弹出的进度窗/提示框会卡住消息循环，表现为整个 UI 无响应。
+            // 延后到下拉框完成选择处理后再走与上一个/下一个按钮相同的切换流程。
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+            {
+                try
+                {
+                    if (index >= SrcSheetCombobox.Items.Count || index >= DstSheetCombobox.Items.Count)
+                    {
+                        // 另一侧没有同序号 Sheet：回退，避免出现“单边切换”。
+                        RestoreSheetPairSelection(currentSrcIndex, currentDstIndex);
+                        return;
+                    }
+
+                    SwitchToSheetPair(index, index);
+
+                    // 用户取消（未完成修改确认）或读取失败时回退选择，避免下拉框与当前对比不一致。
+                    var newSrcIndex = vm.GetSrcSheetIndex(currentSheetDiff.SrcSheet.Name);
+                    var newDstIndex = vm.GetDstSheetIndex(currentSheetDiff.DstSheet.Name);
+                    if (SrcSheetCombobox.SelectedIndex != newSrcIndex ||
+                        DstSheetCombobox.SelectedIndex != newDstIndex)
+                    {
+                        RestoreSheetPairSelection(newSrcIndex, newDstIndex);
+                    }
+                }
+                finally
+                {
+                    isSheetSwitchPending = false;
+                }
+            }));
+        }
+
+        /// <summary>两侧成对切到指定序号并重新对比（下拉框与上一个/下一个按钮共用）。</summary>
+        private void SwitchToSheetPair(int srcIndex, int dstIndex)
+        {
             isLock = true;
             try
             {
-                SrcSheetCombobox.SelectedIndex = SrcSheetCombobox.SelectedIndex + 1;
+                SrcSheetCombobox.SelectedIndex = srcIndex;
                 diffConfig.SrcSheetIndex = SrcSheetCombobox.SelectedIndex;
-                DstSheetCombobox.SelectedIndex = DstSheetCombobox.SelectedIndex + 1;
+                DstSheetCombobox.SelectedIndex = dstIndex;
                 diffConfig.DstSheetIndex = DstSheetCombobox.SelectedIndex;
 
                 ExecuteDiff();
@@ -2717,29 +2771,46 @@ namespace ExcelMerge.GUI.Views
             }
         }
 
-        private void ShowPrevSheetDiff()
+        /// <summary>只同步两侧下拉框到当前 diff 的 Sheet，不重新对比。</summary>
+        private void RestoreSheetPairSelection(int srcIndex, int dstIndex)
         {
-            if (isLock)
-                return;
-
-            if (SrcSheetCombobox.SelectedIndex - 1 < 0 ||
-                DstSheetCombobox.SelectedIndex - 1 < 0)
-                return;
-
             isLock = true;
             try
             {
-                SrcSheetCombobox.SelectedIndex = SrcSheetCombobox.SelectedIndex - 1;
-                diffConfig.SrcSheetIndex = SrcSheetCombobox.SelectedIndex;
-                DstSheetCombobox.SelectedIndex = DstSheetCombobox.SelectedIndex - 1;
-                diffConfig.DstSheetIndex = DstSheetCombobox.SelectedIndex;
-
-                ExecuteDiff();
+                SrcSheetCombobox.SelectedIndex = srcIndex;
+                DstSheetCombobox.SelectedIndex = dstIndex;
+                diffConfig.SrcSheetIndex = srcIndex;
+                diffConfig.DstSheetIndex = dstIndex;
             }
             finally
             {
                 isLock = false;
             }
+        }
+
+        private void ShowNextSheetDiff()
+        {
+            if (isLock)
+                return;
+
+            var next = SrcSheetCombobox.SelectedIndex + 1;
+            if (next >= SrcSheetCombobox.Items.Count ||
+                next >= DstSheetCombobox.Items.Count)
+                return;
+
+            SwitchToSheetPair(next, next);
+        }
+
+        private void ShowPrevSheetDiff()
+        {
+            if (isLock)
+                return;
+
+            var prev = SrcSheetCombobox.SelectedIndex - 1;
+            if (prev < 0 || prev >= DstSheetCombobox.Items.Count)
+                return;
+
+            SwitchToSheetPair(prev, prev);
         }
 
         private void DiffByHeaderSrc_Click(object sender, RoutedEventArgs e)
