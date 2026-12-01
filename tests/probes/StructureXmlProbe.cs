@@ -132,6 +132,32 @@ internal static class StructureXmlProbe
             var otherAfter = ReadEntry(path, "xl/worksheets/sheet2.xml");
             Check("其它 sheet 条目字节不变", otherBefore != null && otherAfter != null && otherBefore.SequenceEqual(otherAfter));
 
+            // 列增删：插入空列写入、删除左侧列，仍只替换目标 sheet 条目。
+            var columnPath = Path.Combine(dir, "columns.xlsx");
+            BuildTarget(columnPath);
+            var otherColumnBefore = ReadEntry(columnPath, "xl/worksheets/sheet2.xml");
+
+            Check("含列增删的纯数据表仍选 XML target", TargetType(columnPath, "Data") == "XlsxSheetXmlTarget");
+
+            using (var target = ExcelWriteTarget.Create(columnPath, "Data", true))
+            {
+                target.InsertColumn(1);          // A|B -> A|_|B，C|D -> C|_|D
+                target.SetCellValue(0, 1, "N");   // 新列第 1 行写 N
+                target.SetCellValue(1, 1, "M");   // 新列第 2 行写 M
+                target.DeleteColumn(0);          // 删掉左侧 A/C -> N|B，M|D
+                target.Save();
+            }
+
+            var columnRows = ReadWithNpoi(columnPath, "Data");
+            Check("列增删后行数=2", columnRows.Count == 2);
+            Check("列增删后行1=N,B", columnRows.Count > 0 && columnRows[0] == "N|B");
+            Check("列增删后行2=M,D", columnRows.Count > 1 && columnRows[1] == "M|D");
+
+            var otherColumnAfter = ReadEntry(columnPath, "xl/worksheets/sheet2.xml");
+            Check("列操作后其它 sheet 条目字节不变",
+                otherColumnBefore != null && otherColumnAfter != null &&
+                otherColumnBefore.SequenceEqual(otherColumnAfter));
+
             var complexPath = Path.Combine(dir, "complex.xlsx");
             BuildComplex(complexPath);
             Check("含公式表回退 NPOI", TargetType(complexPath, "Data") == "NpoiWriteTarget");
