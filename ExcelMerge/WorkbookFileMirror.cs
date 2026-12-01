@@ -58,6 +58,12 @@ namespace ExcelMerge
             return TryCopyBytes(peerPath, targetPath, out error);
         }
 
+        /// <summary>兼容旧签名（无优先 sheet）。</summary>
+        public static bool TryMirrorIfEquivalent(string targetPath, string peerPath, out string error)
+        {
+            return TryMirrorIfEquivalent(targetPath, peerPath, null, out error);
+        }
+
         /// <summary>
         /// 先复制到目标同目录的临时文件，再 File.Replace 原子替换；
         /// 失败时目标保持原样，不会出现写了一半的 xlsx。
