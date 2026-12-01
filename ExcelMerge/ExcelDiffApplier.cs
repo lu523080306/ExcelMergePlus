@@ -80,9 +80,8 @@ namespace ExcelMerge
                 // 全量：所有结构列都同步
                 var plan = BuildColumnPlan(diff, srcToDst, null, true, null);
 
-                // 无列结构操作时，纯数据表可只重写目标 sheet（行增删 + 值）；
-                // 含列结构或复杂表由 Create 内部回退 NPOI。
-                using (var target = ExcelWriteTarget.Create(targetFilePath, targetSheetName, plan.Ops.Count == 0))
+                // 纯数据表（行/列结构 + 值）可只重写目标 sheet；含复杂结构由 Create 内部回退 NPOI。
+                using (var target = ExcelWriteTarget.Create(targetFilePath, targetSheetName, true))
                 {
                     ExecuteColumnOps(target, plan, result);
 
@@ -327,8 +326,8 @@ namespace ExcelMerge
                 var insertColumns = GetInsertColumnsForSelectedRows(diff, srcToDst, selected);
                 var plan = BuildColumnPlan(diff, srcToDst, null, insertColumns.Count > 0, insertColumns);
 
-                // 无列结构操作时，纯数据表可只重写目标 sheet（行增删 + 值）。
-                using (var target = ExcelWriteTarget.Create(targetFilePath, targetSheetName, plan.Ops.Count == 0))
+                // 纯数据表（行/列结构 + 值）可只重写目标 sheet；含复杂结构由 Create 内部回退 NPOI。
+                using (var target = ExcelWriteTarget.Create(targetFilePath, targetSheetName, true))
                 {
                     ExecuteColumnOps(target, plan, result);
                     WriteValues(target, diff, srcToDst, plan, selected, result);
@@ -368,7 +367,7 @@ namespace ExcelMerge
 
             try
             {
-                using (var target = ExcelWriteTarget.Create(targetFilePath, targetSheetName))
+                using (var target = ExcelWriteTarget.Create(targetFilePath, targetSheetName, true))
                 {
                     var srcToDst = direction == ExcelDiffDirection.SrcToDst;
                     var selected = new HashSet<int>(alignedColumns ?? new int[0]);

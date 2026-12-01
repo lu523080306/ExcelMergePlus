@@ -11,13 +11,13 @@ using ICSharpCode.SharpZipLib.Zip;
 namespace ExcelMerge
 {
     /// <summary>
-    /// 行结构 + 值级的定向写回：在内存中解析目标 sheet 的 sheetData，
-    /// 做行插入/删除与单元格值写入，最后只重写目标 sheet 的 XML 条目，
+    /// 行列结构 + 值级的定向写回：在内存中解析目标 sheet 的 sheetData，
+    /// 做行插入/删除、列插入/删除与单元格值写入，最后只重写目标 sheet 的 XML 条目，
     /// 其余 zip 条目原样复用（不整本重写，SVN diff 只体现目标 sheet）。
     ///
     /// 仅接管"纯数据表"：探测到合并单元格/公式/条件格式/数据验证/图表/表格/超链接等
     /// 引用型结构时由 ExcelWriteTarget.Create 回退 NPOI。
-    /// 列增删暂不由本类接管（结构探测里通过 FlushColumn 抛不支持由上层回退处理）。
+    /// 列增删只搬移单元格 r 引用（不搬列宽/样式），语义与 NpoiWriteTarget 的列搬移一致。
     /// </summary>
     internal sealed class XlsxSheetXmlTarget : ExcelWriteTarget
     {
@@ -136,13 +136,72 @@ namespace ExcelMerge
 
         public override void InsertColumn(int columnIndex)
         {
-            // 第一阶段不接管列结构，交给 Create 探测回退 NPOI。
-            throw new NotSupportedException("XlsxSheetXmlTarget 暂不支持列插入");
+            if (columnIndex < 0)
+                throw new ArgumentOutOfRangeException("columnIndex");
+
+            // 插入空列：列号 >= columnIndex 的单元格整体右移，原位置留空给调用方写值。
+            foreach (var pair in rows.ToList())
+                ShiftRowCells(pair.Key, pair.Value, columnIndex, 1);
         }
 
         public override void DeleteColumn(int columnIndex)
         {
-            throw new NotSupportedException("XlsxSheetXmlTarget 暂不支持列删除");
+            if (columnIndex < 0)
+                throw new ArgumentOutOfRangeException("columnIndex");
+
+            // 删除该列并把右侧单元格整体左移；与 NpoiWriteTarget 的逐格搬移语义一致。
+            foreach (var pair in rows.ToList())
+                ShiftRowCells(pair.Key, pair.Value, columnIndex, -1);
+        }
+
+        /// <summary>
+        /// 搬移一行内的单元格列引用：delta=+1 把列号 >= fromColumn 的格右移一格；
+        /// delta=-1 删除 fromColumn 列并把列号 > fromColumn 的格左移一格。
+        /// 只改 &lt;c r&gt; 引用，不搬样式/列宽（与 NPOI 路径一致）。
+        /// </summary>
+        private void ShiftRowCells(int rowIndex, XElement rowElement, int fromColumn, int delta)
+        {
+            var cells = rowElement.Elements().Where(e => e.Name.LocalName == "c").ToList();
+            if (cells.Count == 0)
+                return;
+
+            var nextColumn = 0;
+            foreach (var cell in cells)
+            {
+                var reference = (string)cell.Attribute("r");
+                var column = string.IsNullOrEmpty(reference) ? nextColumn : XlsxPackage.ColumnFromRef(reference);
+                if (column < 0)
+                    column = nextColumn;
+                nextColumn = column + 1;
+
+                if (delta > 0)
+                {
+                    var newColumn = column >= fromColumn ? column + 1 : column;
+                    if (newColumn != column || string.IsNullOrEmpty(reference))
+                        SetCellColumn(cell, rowIndex, newColumn);
+                    continue;
+                }
+
+                if (column == fromColumn)
+                {
+                    cell.Remove();
+                    continue;
+                }
+
+                var shifted = column > fromColumn ? column - 1 : column;
+                if (shifted != column || string.IsNullOrEmpty(reference))
+                    SetCellColumn(cell, rowIndex, shifted);
+            }
+
+            // 列布局已变化：行级 spans 提示不再准确，交给 Excel 按实际格子重算。
+            var spans = rowElement.Attribute("spans");
+            if (spans != null)
+                spans.Remove();
+        }
+
+        private static void SetCellColumn(XElement cell, int rowIndex, int column)
+        {
+            cell.SetAttributeValue("r", XlsxPackage.ToCellReference(rowIndex, column));
         }
 
         public override void Save()

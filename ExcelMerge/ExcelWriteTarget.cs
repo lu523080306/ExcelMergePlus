@@ -54,7 +54,7 @@ namespace ExcelMerge
             if (ext == ".tsv")
                 return new SeparatedValuesTarget(path, '\t');
 
-            // 纯数据表可只重写目标 sheet 的 XML；含复杂结构或列操作时回退 NPOI。
+            // 纯数据表可只重写目标 sheet 的 XML（行/列结构 + 值）；含复杂结构时回退 NPOI。
             if (allowXmlStructure && XlsxSheetXmlTarget.CanUseXml(path, sheetName))
             {
                 try
