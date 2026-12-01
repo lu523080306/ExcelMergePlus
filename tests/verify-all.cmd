@@ -47,6 +47,7 @@ for %%P in (
   XlsxDirectWriteProbe
   CreateRowProbe
   CompareOptionsProbe
+  StructureXmlProbe
 ) do (
   "%CSC%" /nologo /t:exe /out:"%BIN%\%%P.exe" "%PROBES%\%%P.cs" %REFS% >nul
   if errorlevel 1 (
@@ -82,6 +83,7 @@ for %%P in (
   OverlayProbe
   XlsxDirectWriteProbe
   CompareOptionsProbe
+  StructureXmlProbe
 ) do (
   echo --- %%P ---
   "%BIN%\%%P.exe"

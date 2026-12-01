@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 
@@ -20,6 +21,7 @@ namespace ExcelMerge
         public static bool TryMirrorIfEquivalent(
             string targetPath,
             string peerPath,
+            IEnumerable<string> prioritySheets,
             out string error)
         {
             error = null;
@@ -39,7 +41,10 @@ namespace ExcelMerge
                     peerPath,
                     new ExcelSheetDiffConfig { SrcHeaderIndex = -1, DstHeaderIndex = -1 },
                     new ExcelSheetReadConfig(),
-                    null);
+                    null,
+                    stopOnFirstDifference: true,
+                    prioritySheets: prioritySheets,
+                    maxDegreeOfParallelism: 2);
 
                 if (compare == null || !compare.IsIdentical)
                     return false;

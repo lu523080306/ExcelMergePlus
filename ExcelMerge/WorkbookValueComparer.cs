@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace ExcelMerge
 {
@@ -29,7 +31,10 @@ namespace ExcelMerge
             string pathB,
             ExcelSheetDiffConfig diffConfig = null,
             ExcelSheetReadConfig readConfig = null,
-            Action<string> progress = null)
+            Action<string> progress = null,
+            bool stopOnFirstDifference = false,
+            IEnumerable<string> prioritySheets = null,
+            int maxDegreeOfParallelism = 1)
         {
             var result = new WorkbookCompareResult();
 
@@ -78,24 +83,31 @@ namespace ExcelMerge
                 return result;
             }
 
-            for (var i = 0; i < namesA.Count; i++)
+            // 优先比较本次改动过的 sheet（部分合并时通常第一个就不同，配合早停可大幅省时）。
+            var order = Enumerable.Range(0, namesA.Count).ToList();
+            if (prioritySheets != null)
             {
-                var name = namesA[i];
-                try
-                {
-                    if (progress != null)
-                        progress("比较 Sheet: " + name);
+                var priority = new HashSet<string>(prioritySheets, StringComparer.OrdinalIgnoreCase);
+                order = order.OrderBy(i => priority.Contains(namesA[i]) ? 0 : 1).ToList();
+            }
 
-                    var sheetA = ExcelWorkbook.CreateSheetStreaming(
-                        pathA, name, readConfig ?? new ExcelSheetReadConfig());
-                    var sheetB = ExcelWorkbook.CreateSheetStreaming(
-                        pathB, namesB[i], readConfig ?? new ExcelSheetReadConfig());
-
-                    CompareSheet(result, name, sheetA, sheetB, diffConfig);
-                }
-                catch (Exception ex)
+            if (maxDegreeOfParallelism > 1 && order.Count > 1)
+            {
+                RunParallel(pathA, pathB, namesA, namesB, order, readConfig, diffConfig, progress,
+                    result, stopOnFirstDifference, maxDegreeOfParallelism);
+            }
+            else
+            {
+                foreach (var i in order)
                 {
-                    result.SheetDifferences.Add(name + ": 读取失败 - " + ex.Message);
+                    var local = new WorkbookCompareResult();
+                    var hadDiff = CompareOne(
+                        pathA, pathB, namesA[i], namesB[i], readConfig, diffConfig, progress, local);
+                    MergeDifferences(result, local);
+
+                    // 只要判定“不等价”就无需再读其余 sheet（mirror 只关心是否完全一致）。
+                    if (hadDiff && stopOnFirstDifference)
+                        break;
                 }
             }
 
@@ -139,7 +151,8 @@ namespace ExcelMerge
             return result;
         }
 
-        private static void CompareSheet(
+        /// <returns>true 表示该 sheet 存在差异（用于 stopOnFirstDifference 早停）。</returns>
+        private static bool CompareSheet(
             WorkbookCompareResult result,
             string sheetName,
             ExcelSheet sheetA,
@@ -155,7 +168,7 @@ namespace ExcelMerge
                 diff.ColumnStatusMap.Values.Any(s => s != ExcelColumnStatus.None);
 
             if (!summary.HasDiff && !hasColumnChange)
-                return;
+                return false;
 
             var parts = new List<string>();
             if (summary.ModifiedRowCount > 0)
@@ -171,6 +184,78 @@ namespace ExcelMerge
 
             result.SheetDifferences.Add(
                 sheetName + ": " + string.Join(", ", parts.ToArray()));
+            return true;
+        }
+
+        /// <summary>比较单个 sheet（结果写入 local，便于并行时各任务独立收集）。</summary>
+        private static bool CompareOne(
+            string pathA, string pathB, string nameA, string nameB,
+            ExcelSheetReadConfig readConfig, ExcelSheetDiffConfig diffConfig,
+            Action<string> progress, WorkbookCompareResult local, object gate = null)
+        {
+            try
+            {
+                if (progress != null)
+                {
+                    if (gate != null) lock (gate) progress("比较 Sheet: " + nameA);
+                    else progress("比较 Sheet: " + nameA);
+                }
+
+                var sheetA = ExcelWorkbook.CreateSheetStreaming(
+                    pathA, nameA, readConfig ?? new ExcelSheetReadConfig());
+                var sheetB = ExcelWorkbook.CreateSheetStreaming(
+                    pathB, nameB, readConfig ?? new ExcelSheetReadConfig());
+
+                return CompareSheet(local, nameA, sheetA, sheetB, diffConfig);
+            }
+            catch (Exception ex)
+            {
+                local.SheetDifferences.Add(nameA + ": 读取失败 - " + ex.Message);
+                return true;
+            }
+        }
+
+        private static void MergeDifferences(WorkbookCompareResult result, WorkbookCompareResult local)
+        {
+            if (local.SheetDifferences.Count > 0)
+                result.SheetDifferences.AddRange(local.SheetDifferences);
+        }
+
+        /// <summary>并行比较各 sheet：结果按任务本地收集后合并；发现差异且要求早停时取消其余任务。</summary>
+        private static void RunParallel(
+            string pathA, string pathB, List<string> namesA, List<string> namesB, List<int> order,
+            ExcelSheetReadConfig readConfig, ExcelSheetDiffConfig diffConfig, Action<string> progress,
+            WorkbookCompareResult result, bool stopOnFirstDifference, int maxDegreeOfParallelism)
+        {
+            var gate = new object();
+            using (var cts = new CancellationTokenSource())
+            {
+                var options = new ParallelOptions
+                {
+                    MaxDegreeOfParallelism = maxDegreeOfParallelism,
+                    CancellationToken = cts.Token,
+                };
+
+                try
+                {
+                    Parallel.ForEach(order, options, i =>
+                    {
+                        var local = new WorkbookCompareResult();
+                        var hadDiff = CompareOne(
+                            pathA, pathB, namesA[i], namesB[i], readConfig, diffConfig, progress, local, gate);
+
+                        if (local.SheetDifferences.Count > 0)
+                            lock (gate) result.SheetDifferences.AddRange(local.SheetDifferences);
+
+                        if (hadDiff && stopOnFirstDifference)
+                            lock (gate) { if (!cts.IsCancellationRequested) cts.Cancel(); }
+                    });
+                }
+                catch (OperationCanceledException)
+                {
+                    // 早停触发的取消：已比较出的差异已合并，正常返回。
+                }
+            }
         }
     }
 }

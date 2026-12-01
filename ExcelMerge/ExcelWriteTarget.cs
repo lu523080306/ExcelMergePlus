@@ -46,13 +46,26 @@ namespace ExcelMerge
 
         public virtual void Dispose() { }
 
-        public static ExcelWriteTarget Create(string path, string sheetName)
+        public static ExcelWriteTarget Create(string path, string sheetName, bool allowXmlStructure = false)
         {
             var ext = Path.GetExtension(path).ToLowerInvariant();
             if (ext == ".csv")
                 return new SeparatedValuesTarget(path, ',');
             if (ext == ".tsv")
                 return new SeparatedValuesTarget(path, '\t');
+
+            // 纯数据表可只重写目标 sheet 的 XML；含复杂结构或列操作时回退 NPOI。
+            if (allowXmlStructure && XlsxSheetXmlTarget.CanUseXml(path, sheetName))
+            {
+                try
+                {
+                    return new XlsxSheetXmlTarget(path, sheetName);
+                }
+                catch
+                {
+                    // 构造失败（解析异常等）→ 安全回退 NPOI。
+                }
+            }
 
             return new NpoiWriteTarget(path, sheetName);
         }

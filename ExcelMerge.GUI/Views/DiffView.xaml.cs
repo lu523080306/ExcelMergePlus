@@ -503,7 +503,7 @@ namespace ExcelMerge.GUI.Views
 
             if (!HasStructuralChanges(rows))
             {
-                var patches = mergeOverlay.CreateValuePatches(SelectCellsForRows(rows), direction);
+                var patches = mergeOverlay.CreateCellLevelPatches(SelectCellsForRows(rows), direction, currentSheetDiff);
                 if (patches.Count == 0)
                 {
                     MessageBox.Show(Properties.Resources.Msg_SelectedRowsNoValueDiff, Properties.Resources.Title_StageMerge, MessageBoxButton.OK, MessageBoxImage.Information);
@@ -525,7 +525,7 @@ namespace ExcelMerge.GUI.Views
         {
             if (!HasAnyStructuralDiff())
             {
-                var patches = mergeOverlay.CreateValuePatches(SelectAllCells(), direction);
+                var patches = mergeOverlay.CreateCellLevelPatches(SelectAllCells(), direction, currentSheetDiff);
                 if (patches.Count == 0)
                 {
                     MessageBox.Show(Properties.Resources.Msg_NoStagedValueDiff, Properties.Resources.Title_StageMerge, MessageBoxButton.OK, MessageBoxImage.Information);
@@ -980,6 +980,18 @@ namespace ExcelMerge.GUI.Views
             if (currentSheetDiff == null)
                 return true;
 
+            // 列结构无法用值 patch 表达，仍按结构处理。
+            if (currentSheetDiff.ColumnStatusMap != null)
+            {
+                foreach (var status in currentSheetDiff.ColumnStatusMap.Values)
+                {
+                    if (status != ExcelColumnStatus.None)
+                        return true;
+                }
+            }
+
+            // 只有“行新增/删除”才是结构；单元格级 Added/Removed（一端有值一端空）
+            // 可由值 patch 表达（写值/清格），不再当作结构，避免退回 NPOI 全量。
             foreach (var idx in diffRowIndexes)
             {
                 ExcelRowDiff row;
@@ -988,12 +1000,6 @@ namespace ExcelMerge.GUI.Views
 
                 if (row.IsAdded() || row.IsRemoved())
                     return true;
-
-                foreach (var cell in row.Cells.Values)
-                {
-                    if (cell.Status == ExcelCellStatus.Added || cell.Status == ExcelCellStatus.Removed)
-                        return true;
-                }
             }
 
             return false;
@@ -1017,12 +1023,6 @@ namespace ExcelMerge.GUI.Views
             {
                 if (row.IsAdded() || row.IsRemoved())
                     return true;
-
-                foreach (var cell in row.Cells.Values)
-                {
-                    if (cell.Status == ExcelCellStatus.Added || cell.Status == ExcelCellStatus.Removed)
-                        return true;
-                }
             }
 
             return false;
@@ -1257,6 +1257,22 @@ namespace ExcelMerge.GUI.Views
                 }
             }
 
+            // 写后“内容与对侧一致则用对侧字节覆盖”的比较要读取两侧整本工作簿（所有 sheet + diff），
+            // 挪到后台进度里做，避免在 UI 线程读全部 sheet 导致界面几秒未响应。
+            var mirrorPairs = new List<Tuple<string, string>>();
+            foreach (var target in writtenSheets.Keys)
+            {
+                var peer = GetPeerPath(target);
+                if (!string.IsNullOrEmpty(target) && !string.IsNullOrEmpty(peer) &&
+                    !string.Equals(peer, target, StringComparison.OrdinalIgnoreCase) &&
+                    File.Exists(target) && File.Exists(peer))
+                {
+                    mirrorPairs.Add(Tuple.Create(target, peer));
+                }
+            }
+
+            var restoreWarnings = new List<string>();
+
             var backups = new SaveBackupSet();
 
             string applyError = null;
@@ -1289,6 +1305,24 @@ namespace ExcelMerge.GUI.Views
                         ApplyPendingAppliesToDisk(out applyError, out skipped);
                         skippedFormulaCells += skipped;
                     }
+
+                    // 内容一致性校验（可能读整本）放到这里的后台线程；失败仅告警不阻断。
+                    if (mirrorPairs.Count > 0 && string.IsNullOrEmpty(applyError))
+                    {
+                        progress.Report(Properties.Resources.Msg_Writing);
+                        foreach (var pair in mirrorPairs)
+                        {
+                            HashSet<string> written;
+                            writtenSheets.TryGetValue(pair.Item1, out written);
+
+                            string error;
+                            if (!WorkbookFileMirror.TryMirrorIfEquivalent(pair.Item1, pair.Item2, written, out error) &&
+                                !string.IsNullOrEmpty(error))
+                            {
+                                restoreWarnings.Add(pair.Item1 + "\n" + error);
+                            }
+                        }
+                    }
                 });
             }
             catch (Exception ex)
@@ -1316,11 +1350,6 @@ namespace ExcelMerge.GUI.Views
                 return false;
             }
 
-            // 重新序列化 xlsx 会改变压缩/样式索引/时间戳等字节，但内容可能一点没变。
-            // 保存后比较目标与另一侧：左右内容一致时直接用对侧原始字节覆盖目标。
-            // 这是默认静默规则，不弹“无实际变更”提示。
-            var restoreWarnings = new List<string>();
-            RestoreFilesWithoutContentChange(writtenSheets.Keys, restoreWarnings);
             backups.Delete();
 
             // 磁盘内容已变化：Sheet 缓存不能再用。
@@ -1419,7 +1448,7 @@ namespace ExcelMerge.GUI.Views
                     continue;
 
                 string error;
-                if (WorkbookFileMirror.TryMirrorIfEquivalent(target, peer, out error))
+                if (WorkbookFileMirror.TryMirrorIfEquivalent(target, peer, null, out error))
                     restored.Add(target);
                 else if (!string.IsNullOrEmpty(error))
                     warnings.Add(target + "\n" + error);
@@ -1443,29 +1472,6 @@ namespace ExcelMerge.GUI.Views
         /// 写盘后核对内容：目标与另一侧内容一致时，直接用对侧原始字节覆盖目标。
         /// 不依赖 SVN；内容不同的文件保留写入结果。
         /// </summary>
-        private void RestoreFilesWithoutContentChange(
-            IEnumerable<string> targets,
-            List<string> warnings)
-        {
-            foreach (var target in targets)
-            {
-                if (string.IsNullOrEmpty(target) || !File.Exists(target))
-                    continue;
-
-                var peer = GetPeerPath(target);
-                if (string.IsNullOrEmpty(peer) || !File.Exists(peer) ||
-                    string.Equals(peer, target, StringComparison.OrdinalIgnoreCase))
-                    continue;
-
-                string error;
-                if (!WorkbookFileMirror.TryMirrorIfEquivalent(target, peer, out error) &&
-                    !string.IsNullOrEmpty(error))
-                {
-                    warnings.Add(target + "\n" + error);
-                }
-            }
-        }
-
         /// <summary>返回与 target 对应的另一个打开文件；target 不是当前两侧之一时返回 null。</summary>
         private string GetPeerPath(string target)
         {

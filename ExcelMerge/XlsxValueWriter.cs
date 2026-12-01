@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Xml;
@@ -155,6 +156,7 @@ namespace ExcelMerge
         {
             var nextRow = 1;
             var positioned = false;
+            var depth = 0;
 
             while (true)
             {
@@ -197,17 +199,25 @@ namespace ExcelMerge
                         CopyAttributes(reader, writer);
                         if (reader.IsEmptyElement)
                             writer.WriteEndElement();
+                        else
+                            depth++;
                         break;
 
                     case XmlNodeType.EndElement:
+                        depth--;
                         writer.WriteEndElement();
                         break;
 
                     case XmlNodeType.Text:
                     case XmlNodeType.CDATA:
+                        // 根元素之外的文本节点若直接写会在文档级报错；只在元素内写。
+                        if (depth > 0)
+                            writer.WriteString(reader.Value);
+                        break;
+
                     case XmlNodeType.SignificantWhitespace:
                     case XmlNodeType.Whitespace:
-                        writer.WriteString(reader.Value);
+                        // 忽略格式化空白：Indent=false 写出时无需保留，且根元素外的空白不能写。
                         break;
 
                     case XmlNodeType.Comment:
@@ -283,7 +293,7 @@ namespace ExcelMerge
                     continue;
                 }
 
-                ApplyCellValue(cell, change.Value);
+                WriteCellValue(cell, change.Value);
             }
 
             foreach (var pair in pending.OrderBy(p => p.Key))
@@ -295,12 +305,12 @@ namespace ExcelMerge
                     XName.Get("c", XlsxPackage.SpreadsheetNamespace),
                     new XAttribute("r", XlsxPackage.ToCellReference(rowIndex, pair.Key)));
 
-                ApplyCellValue(cell, pair.Value.Value);
+                WriteCellValue(cell, pair.Value.Value);
                 InsertCellInOrder(row, pair.Key, cell);
             }
         }
 
-        private static void ApplyCellValue(XElement cell, string value)
+        internal static void WriteCellValue(XElement cell, string value)
         {
             var oldType = (string)cell.Attribute("t");
             var typeAttribute = cell.Attribute("t");
@@ -341,7 +351,18 @@ namespace ExcelMerge
             cell.Add(new XElement(XName.Get("is", XlsxPackage.SpreadsheetNamespace), text));
         }
 
-        private static void InsertCellInOrder(XElement row, int column, XElement newCell)
+        internal static string ReadCellText(XElement cell)
+        {
+            var ns = cell.Name.Namespace;
+            var inline = cell.Element(ns + "is");
+            if (inline != null)
+                return inline.Value;
+
+            var value = cell.Element(ns + "v");
+            return value == null ? string.Empty : value.Value;
+        }
+
+        internal static void InsertCellInOrder(XElement row, int column, XElement newCell)
         {
             var nextColumn = 0;
 
@@ -372,53 +393,66 @@ namespace ExcelMerge
         }
 
         /// <returns>true 表示条目已被替换；false 表示内容逐字节相同、未做任何写入。</returns>
-        private static bool ReplaceSheetEntry(string zipPath, string entryPath, byte[] xmlBytes)
+        internal static bool ReplaceSheetEntry(string zipPath, string entryPath, byte[] xmlBytes)
         {
-            var xmlTemp = zipPath + ".sheet.xml";
-            try
+            DateTime? originalTime = null;
+
+            // 先只读比较：内容与原条目逐字节相同 → 不动文件（保持字节不变）。
+            using (var fs = new FileStream(zipPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (var zip = new ZipArchive(fs, ZipArchiveMode.Read))
             {
-                File.WriteAllBytes(xmlTemp, xmlBytes);
+                var entry = FindEntry(zip, entryPath);
+                if (entry == null)
+                    throw new InvalidDataException("找不到工作表 XML: " + entryPath);
 
-                // Update 模式只重新压缩被替换的条目，其余条目直接复用原来的压缩数据。
-                using (var fs = new FileStream(zipPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-                using (var zip = new ZipFile(fs))
-                {
-                    var entry = XlsxPackage.FindEntry(zip, entryPath);
-                    if (entry == null)
-                        throw new InvalidDataException("找不到工作表 XML: " + entryPath);
+                if (ContentEquals(entry, xmlBytes))
+                    return false;
 
-                    // 生成的 XML 与包内原文一致（本次改动实际没有落到任何格子）→ 不重写条目，
-                    // 整个文件字节保持不变，SVN 等按字节比较的版本控制不会报“已修改”。
-                    if (EntryContentEquals(zip, entry, xmlBytes))
-                        return false;
-
-                    var originalDateTime = entry.DateTime;
-
-                    zip.BeginUpdate();
-                    zip.Add(xmlTemp, entry.Name);
-
-                    // 沿用原条目时间戳，避免每次保存都把“当前时间”写进 zip。
-                    var added = zip.GetEntry(entry.Name);
-                    if (added != null)
-                        added.DateTime = originalDateTime;
-
-                    zip.CommitUpdate();
-                }
-
-                return true;
+                originalTime = entry.LastWriteTime.DateTime;
             }
-            finally
+
+            // 用 .NET ZipArchive 的 Update 模式替换单个条目：未修改的条目保留其原始压缩数据，
+            // 其它 sheet / 部件字节不变。老版 SharpZipLib 的 Update 在“同名条目替换”时会丢条目，故不用。
+            using (var fs = new FileStream(zipPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            using (var zip = new ZipArchive(fs, ZipArchiveMode.Update))
             {
-                try { if (File.Exists(xmlTemp)) File.Delete(xmlTemp); } catch { }
+                var entry = FindEntry(zip, entryPath);
+                if (entry == null)
+                    throw new InvalidDataException("找不到工作表 XML: " + entryPath);
+
+                entry.Delete();
+                var newEntry = zip.CreateEntry(entryPath, CompressionLevel.Optimal);
+                if (originalTime.HasValue)
+                    newEntry.LastWriteTime = originalTime.Value;
+
+                using (var stream = newEntry.Open())
+                    stream.Write(xmlBytes, 0, xmlBytes.Length);
             }
+
+            return true;
         }
 
-        private static bool EntryContentEquals(ZipFile zip, ZipEntry entry, byte[] bytes)
+        private static ZipArchiveEntry FindEntry(ZipArchive zip, string entryPath)
         {
-            if (entry.Size != bytes.Length)
+            var entry = zip.GetEntry(entryPath);
+            if (entry != null)
+                return entry;
+
+            foreach (var item in zip.Entries)
+            {
+                if (string.Equals(item.FullName, entryPath, StringComparison.OrdinalIgnoreCase))
+                    return item;
+            }
+
+            return null;
+        }
+
+        private static bool ContentEquals(ZipArchiveEntry entry, byte[] bytes)
+        {
+            if (entry.Length != bytes.Length)
                 return false;
 
-            using (var stream = zip.GetInputStream(entry))
+            using (var stream = entry.Open())
             {
                 var buffer = new byte[8192];
                 var offset = 0;
@@ -439,7 +473,7 @@ namespace ExcelMerge
         }
 
         /// <summary>替换失败时尽量从备份恢复，避免原文件丢失。</summary>
-        private static void ReplaceFile(string source, string destination)
+        internal static void ReplaceFile(string source, string destination)
         {
             var backup = destination + ".embak";
             File.Copy(destination, backup, true);

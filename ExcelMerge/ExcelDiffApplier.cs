@@ -75,12 +75,15 @@ namespace ExcelMerge
 
             try
             {
-                using (var target = ExcelWriteTarget.Create(targetFilePath, targetSheetName))
-                {
-                    var srcToDst = direction == ExcelDiffDirection.SrcToDst;
+                var srcToDst = direction == ExcelDiffDirection.SrcToDst;
 
-                    // 全量：所有结构列都同步
-                    var plan = BuildColumnPlan(diff, srcToDst, null, true, null);
+                // 全量：所有结构列都同步
+                var plan = BuildColumnPlan(diff, srcToDst, null, true, null);
+
+                // 无列结构操作时，纯数据表可只重写目标 sheet（行增删 + 值）；
+                // 含列结构或复杂表由 Create 内部回退 NPOI。
+                using (var target = ExcelWriteTarget.Create(targetFilePath, targetSheetName, plan.Ops.Count == 0))
+                {
                     ExecuteColumnOps(target, plan, result);
 
                     // 值：只写两侧都存在的行（物理行号在行结构变更前有效）
@@ -177,7 +180,9 @@ namespace ExcelMerge
                 }
 
                 var srcToDst = direction == ExcelDiffDirection.SrcToDst;
-                using (var target = ExcelWriteTarget.Create(targetFilePath, targetSheetName))
+
+                // 只插行/写值、不做列结构：纯数据表可只重写目标 sheet。
+                using (var target = ExcelWriteTarget.Create(targetFilePath, targetSheetName, true))
                 {
                     var plan = BuildColumnPlan(diff, srcToDst, null, false, null);
                     var byRow = changes.GroupBy(c => c.DiffRowIndex).ToList();
@@ -314,16 +319,17 @@ namespace ExcelMerge
 
             try
             {
-                using (var target = ExcelWriteTarget.Create(targetFilePath, targetSheetName))
+                var srcToDst = direction == ExcelDiffDirection.SrcToDst;
+                var selected = new HashSet<int>(diffRowIndexes ?? new int[0]);
+
+                // 选中行里出现的“目标缺失列”必须先补插，否则整行同步会丢掉这些格；
+                // 补插的列只在选中行写值，其余行保持空白。
+                var insertColumns = GetInsertColumnsForSelectedRows(diff, srcToDst, selected);
+                var plan = BuildColumnPlan(diff, srcToDst, null, insertColumns.Count > 0, insertColumns);
+
+                // 无列结构操作时，纯数据表可只重写目标 sheet（行增删 + 值）。
+                using (var target = ExcelWriteTarget.Create(targetFilePath, targetSheetName, plan.Ops.Count == 0))
                 {
-                    var srcToDst = direction == ExcelDiffDirection.SrcToDst;
-                    var selected = new HashSet<int>(diffRowIndexes ?? new int[0]);
-
-                    // 选中行里出现的“目标缺失列”必须先补插，否则整行同步会丢掉这些格；
-                    // 补插的列只在选中行写值，其余行保持空白。
-                    var insertColumns = GetInsertColumnsForSelectedRows(diff, srcToDst, selected);
-                    var plan = BuildColumnPlan(diff, srcToDst, null, insertColumns.Count > 0, insertColumns);
-
                     ExecuteColumnOps(target, plan, result);
                     WriteValues(target, diff, srcToDst, plan, selected, result);
                     ExecuteRowOps(target, diff, srcToDst, selected, plan, result);
