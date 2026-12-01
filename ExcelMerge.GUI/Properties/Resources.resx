@@ -201,6 +201,9 @@
   <data name="Word_Cancel" xml:space="preserve">
     <value>Cancel</value>
   </data>
+  <data name="Word_Chinese" xml:space="preserve">
+    <value>Chinese</value>
+  </data>
   <data name="Word_Default" xml:space="preserve">
     <value>Default</value>
   </data>
@@ -517,5 +520,284 @@ If you don't want to apply file settings, enable "Ignore File Setting".</value>
   </data>
   <data name="ContextMenu_CopyAsTsv" xml:space="preserve">
     <value>Copy as TSV</value>
+  </data>
+  <data name="Msg_UnhandledError" xml:space="preserve">
+    <value>An unhandled error occurred and the program will close.
+
+{0}
+
+Continue executing the external command?</value>
+  </data>
+  <data name="Title_ProgramError" xml:space="preserve">
+    <value>Program Error</value>
+  </data>
+  <data name="Msg_SaveBackupFailed" xml:space="preserve">
+    <value>Failed to back up before saving:
+{0}
+{1}</value>
+  </data>
+  <data name="MergeMode_SvnBlock" xml:space="preserve">
+    <value>SVN Block Mode</value>
+  </data>
+  <data name="MergeMode_SvnReadOnly" xml:space="preserve">
+    <value>SVN Read-only</value>
+  </data>
+  <data name="MergeMode_Normal" xml:space="preserve">
+    <value>Normal Comparison</value>
+  </data>
+  <data name="ToolTip_HasPendingChanges" xml:space="preserve">
+    <value>Unsaved merge changes</value>
+  </data>
+  <data name="Word_DetailInfo" xml:space="preserve">
+    <value>Details</value>
+  </data>
+  <data name="Word_Retry" xml:space="preserve">
+    <value>Retry</value>
+  </data>
+  <data name="Word_OK" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="Msg_CloseWithUnsavedChanges" xml:space="preserve">
+    <value>There are unsaved merge changes. Save before closing?</value>
+  </data>
+  <data name="Title_UnsavedMerge" xml:space="preserve">
+    <value>Unsaved Merge</value>
+  </data>
+  <data name="Description_SyncSelectedCell" xml:space="preserve">
+    <value>Sync selected cells</value>
+  </data>
+  <data name="Msg_StructuralCellsNotMergeable" xml:space="preserve">
+    <value>The selected structural cells cannot be applied individually:
+• Structural columns: click any cell in the column to sync the whole column.
+• Added/removed rows: if the target row does not exist, use whole-row sync to insert/delete.</value>
+  </data>
+  <data name="Msg_SelectedCellsNoValueDiff" xml:space="preserve">
+    <value>The selected cells no longer contain mergeable value differences.</value>
+  </data>
+  <data name="Title_StageMerge" xml:space="preserve">
+    <value>Stage Merge</value>
+  </data>
+  <data name="Description_SyncColumns" xml:space="preserve">
+    <value>Sync columns {0}</value>
+  </data>
+  <data name="Description_ColumnLabel" xml:space="preserve">
+    <value>{0}</value>
+  </data>
+  <data name="ListSeparator" xml:space="preserve">
+    <value>, </value>
+  </data>
+  <data name="Msg_NoStagedValueDiffInColumn" xml:space="preserve">
+    <value>This column has no value differences that can be staged.</value>
+  </data>
+  <data name="Description_SyncRows" xml:space="preserve">
+    <value>Sync {0} rows</value>
+  </data>
+  <data name="Msg_SelectedRowsNoValueDiff" xml:space="preserve">
+    <value>The selected rows no longer contain mergeable value differences.</value>
+  </data>
+  <data name="Msg_NoStagedValueDiff" xml:space="preserve">
+    <value>There are no value differences that can be staged.</value>
+  </data>
+  <data name="Description_SyncAllValues" xml:space="preserve">
+    <value>Sync all value differences</value>
+  </data>
+  <data name="Description_SyncAllWithStructure" xml:space="preserve">
+    <value>Sync all differences (including structure)</value>
+  </data>
+  <data name="Msg_RunDiffFirst" xml:space="preserve">
+    <value>Please run a comparison first.</value>
+  </data>
+  <data name="Title_ApplyChanges" xml:space="preserve">
+    <value>Apply Changes</value>
+  </data>
+  <data name="Msg_RightIsSvnHistoryCantWrite" xml:space="preserve">
+    <value>The right side is an SVN history copy and cannot be used as a write-back target.</value>
+  </data>
+  <data name="Msg_LeftIsSvnHistoryCantWrite" xml:space="preserve">
+    <value>The left side is an SVN history copy and cannot be used as a write-back target.</value>
+  </data>
+  <data name="Title_CannotMerge" xml:space="preserve">
+    <value>Cannot Merge</value>
+  </data>
+  <data name="Msg_NoApplicableDiffBlock" xml:space="preserve">
+    <value>There is no applicable difference block.</value>
+  </data>
+  <data name="Title_SvnBlockMerge" xml:space="preserve">
+    <value>SVN Block Merge</value>
+  </data>
+  <data name="Msg_ClickRowBlockCell" xml:space="preserve">
+    <value>Please click any cell in the difference block you want to resolve.</value>
+  </data>
+  <data name="Msg_ClickColumnBlockCell" xml:space="preserve">
+    <value>Please click any cell in the column block you want to resolve.</value>
+  </data>
+  <data name="Msg_NoMergeableDiff" xml:space="preserve">
+    <value>There are no mergeable differences.</value>
+  </data>
+  <data name="Msg_PendingApplyConstraint" xml:space="preserve">
+    <value>Staged structural syncs must share the same target, direction, and scope; only one full sync can be staged at a time.
+
+Please click "Save" or undo the existing staged changes first.</value>
+  </data>
+  <data name="Title_StageStructuralSync" xml:space="preserve">
+    <value>Stage Structural Sync</value>
+  </data>
+  <data name="Msg_TargetIsTemporaryCantWrite" xml:space="preserve">
+    <value>The target file is a temporary copy (such as an SVN history version) and cannot be written back:
+{0}
+
+Please merge only into the working copy side.</value>
+  </data>
+  <data name="Title_CannotSave" xml:space="preserve">
+    <value>Cannot Save</value>
+  </data>
+  <data name="Msg_Writing" xml:space="preserve">
+    <value>Writing...</value>
+  </data>
+  <data name="Msg_RollbackFailed" xml:space="preserve">
+    <value>
+
+Rollback failed. Please restore manually from the backup:
+{0}</value>
+  </data>
+  <data name="Msg_RolledBack" xml:space="preserve">
+    <value>
+
+The files written in this save have been rolled back.</value>
+  </data>
+  <data name="Title_SaveFailed" xml:space="preserve">
+    <value>Save Failed</value>
+  </data>
+  <data name="Msg_FormulasKept" xml:space="preserve">
+    <value>{0} formula cells in the target were preserved: value sync does not overwrite formulas.
+
+If you really want to replace a formula with the source value, first change the formula to a static value in the target file.</value>
+  </data>
+  <data name="Title_FormulaCellsSkipped" xml:space="preserve">
+    <value>Formula Cells Skipped</value>
+  </data>
+  <data name="Msg_RestoreBytesFailed" xml:space="preserve">
+    <value>The following files could not be restored to an unmodified state:
+
+{0}</value>
+  </data>
+  <data name="Title_RestoreBytesFailed" xml:space="preserve">
+    <value>Failed to Restore Original Bytes</value>
+  </data>
+  <data name="Msg_ValueLine" xml:space="preserve">
+    <value>Value: {0} [{1}]: {2} cell(s)</value>
+  </data>
+  <data name="Msg_StructureLine" xml:space="preserve">
+    <value>Structure: {0} → {1}</value>
+  </data>
+  <data name="Msg_SuffixReloadAfterSave" xml:space="preserve">
+    <value>
+
+The current sheet will be reloaded and compared after saving.</value>
+  </data>
+  <data name="Msg_SuffixMemoryAfterSave" xml:space="preserve">
+    <value>
+
+The in-memory display will be updated directly after saving without reloading the file.</value>
+  </data>
+  <data name="Msg_ConfirmSave" xml:space="preserve">
+    <value>The following will be written in the order "values first, then structure":
+{0}{1}</value>
+  </data>
+  <data name="Title_SaveMerge" xml:space="preserve">
+    <value>Save Merge</value>
+  </data>
+  <data name="Msg_TargetModifiedExternally" xml:space="preserve">
+    <value>The target file was modified externally after the comparison:
+{0}
+
+Continuing to save may write using outdated coordinates. Continue anyway?</value>
+  </data>
+  <data name="Title_FileChanged" xml:space="preserve">
+    <value>File Changed</value>
+  </data>
+  <data name="Msg_PendingChangesOnRediff" xml:space="preserve">
+    <value>There are {0} unsaved merge changes.
+
+Yes: save first
+No: discard changes
+Cancel: go back</value>
+  </data>
+  <data name="Msg_FileLockedRetry" xml:space="preserve">
+    <value>Cannot read the file: it is opened by another application (such as WPS / Excel).
+
+Close the file first, then click "Retry".
+
+File:
+{0}</value>
+  </data>
+  <data name="Title_FileLocked" xml:space="preserve">
+    <value>File In Use</value>
+  </data>
+  <data name="Title_ReadFileFailed" xml:space="preserve">
+    <value>Failed to Read File</value>
+  </data>
+  <data name="Msg_ReadFileFailedDetail" xml:space="preserve">
+    <value>Failed to read the file. Make sure the format is correct and the file is not in use by another application.
+
+{0}</value>
+  </data>
+  <data name="Msg_ReadSheetNamesFailed" xml:space="preserve">
+    <value>Cannot read sheet names. Close the Excel/WPS instance using the file, then click "Extract Diff" again.</value>
+  </data>
+  <data name="Title_ReadFailed" xml:space="preserve">
+    <value>Read Failed</value>
+  </data>
+  <data name="Desc_StructuralColumns" xml:space="preserve">
+    <value>  Contains added/removed columns → will insert/delete them into the target as a whole according to the direction</value>
+  </data>
+  <data name="Desc_TotalValueCells" xml:space="preserve">
+    <value>  {0} differing cells in total; values will be synced to the target file</value>
+  </data>
+  <data name="Desc_InsertRows" xml:space="preserve">
+    <value>Insert {0} row(s)</value>
+  </data>
+  <data name="Desc_DeleteRows" xml:space="preserve">
+    <value>Delete {0} row(s)</value>
+  </data>
+  <data name="Desc_ModifyRows" xml:space="preserve">
+    <value>Rewrite values for {0} whole row(s)</value>
+  </data>
+  <data name="Desc_OnlyValueCells" xml:space="preserve">
+    <value>  (value cells only)</value>
+  </data>
+  <data name="Desc_ValueDiffCells" xml:space="preserve">
+    <value>{0} differing cell(s)</value>
+  </data>
+  <data name="Desc_DeleteRightRows" xml:space="preserve">
+    <value>Delete {0} row(s) on the right</value>
+  </data>
+  <data name="Desc_InsertLeftRows" xml:space="preserve">
+    <value>Insert {0} row(s) on the left</value>
+  </data>
+  <data name="Desc_InsertRightRows" xml:space="preserve">
+    <value>Insert {0} row(s) on the right</value>
+  </data>
+  <data name="Desc_DeleteLeftRows" xml:space="preserve">
+    <value>Delete {0} row(s) on the left</value>
+  </data>
+  <data name="Desc_DeleteRightCols" xml:space="preserve">
+    <value>Delete {0} column(s) on the right</value>
+  </data>
+  <data name="Desc_InsertLeftCols" xml:space="preserve">
+    <value>Insert {0} column(s) on the left</value>
+  </data>
+  <data name="Desc_InsertRightCols" xml:space="preserve">
+    <value>Insert {0} column(s) on the right</value>
+  </data>
+  <data name="Desc_DeleteLeftCols" xml:space="preserve">
+    <value>Delete {0} column(s) on the left</value>
+  </data>
+  <data name="Desc_NoDiff" xml:space="preserve">
+    <value>
+  (no differences)</value>
+  </data>
+  <data name="ListSeparator_Semicolon" xml:space="preserve">
+    <value>; </value>
   </data>
 </root>

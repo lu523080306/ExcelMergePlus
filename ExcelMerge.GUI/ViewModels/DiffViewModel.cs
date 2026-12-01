@@ -472,10 +472,10 @@ namespace ExcelMerge.GUI.ViewModels
             MergeModeLabel = !bothExist
                 ? string.Empty
                 : IsSvnMergeMode
-                    ? "SVN 分块模式"
+                    ? Properties.Resources.MergeMode_SvnBlock
                     : IsSvnReadOnly
-                        ? "SVN 只读"
-                        : "普通对比";
+                        ? Properties.Resources.MergeMode_SvnReadOnly
+                        : Properties.Resources.MergeMode_Normal;
 
             CanMergeToDst = bothExist && !dstSvn;
             CanMergeToSrc = bothExist && !srcSvn;

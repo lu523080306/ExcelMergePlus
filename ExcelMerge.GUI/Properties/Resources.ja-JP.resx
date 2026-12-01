@@ -201,6 +201,9 @@
   <data name="Word_Cancel" xml:space="preserve">
     <value>キャンセル</value>
   </data>
+  <data name="Word_Chinese" xml:space="preserve">
+    <value>中国語</value>
+  </data>
   <data name="Word_Default" xml:space="preserve">
     <value>デフォルト</value>
   </data>
@@ -246,7 +249,7 @@
   <data name="GroupBox_DisplayFormat" xml:space="preserve">
     <value>表示形式</value>
   </data>
-  <data name="Label_RowHeight" xml:space="preserve">
+  <data name="Label_RowlHeight" xml:space="preserve">
     <value>行の高さ</value>
   </data>
   <data name="Label_ColumnWidth" xml:space="preserve">
@@ -517,5 +520,284 @@
   </data>
   <data name="ContextMenu_CopyAsTsv" xml:space="preserve">
     <value>TSV形式でコピー</value>
+  </data>
+  <data name="Msg_UnhandledError" xml:space="preserve">
+    <value>未処理のエラーが発生したため、プログラムを終了します。
+
+{0}
+
+外部コマンドを実行し続けますか？</value>
+  </data>
+  <data name="Title_ProgramError" xml:space="preserve">
+    <value>プログラムエラー</value>
+  </data>
+  <data name="Msg_SaveBackupFailed" xml:space="preserve">
+    <value>保存前のバックアップに失敗しました：
+{0}
+{1}</value>
+  </data>
+  <data name="MergeMode_SvnBlock" xml:space="preserve">
+    <value>SVN ブロックモード</value>
+  </data>
+  <data name="MergeMode_SvnReadOnly" xml:space="preserve">
+    <value>SVN 読み取り専用</value>
+  </data>
+  <data name="MergeMode_Normal" xml:space="preserve">
+    <value>通常比較</value>
+  </data>
+  <data name="ToolTip_HasPendingChanges" xml:space="preserve">
+    <value>未保存のマージ変更があります</value>
+  </data>
+  <data name="Word_DetailInfo" xml:space="preserve">
+    <value>詳細情報</value>
+  </data>
+  <data name="Word_Retry" xml:space="preserve">
+    <value>再試行</value>
+  </data>
+  <data name="Word_OK" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="Msg_CloseWithUnsavedChanges" xml:space="preserve">
+    <value>未保存のマージ変更があります。保存して閉じますか？</value>
+  </data>
+  <data name="Title_UnsavedMerge" xml:space="preserve">
+    <value>未保存のマージ</value>
+  </data>
+  <data name="Description_SyncSelectedCell" xml:space="preserve">
+    <value>選択セルを同期</value>
+  </data>
+  <data name="Msg_StructuralCellsNotMergeable" xml:space="preserve">
+    <value>選択した構造セルは個別に適用できません：
+・構造列：その列の任意のセルをクリックすると列全体を同期します。
+・追加/削除行：対象行が存在しない場合は、行全体の同期で挿入/削除してください。</value>
+  </data>
+  <data name="Msg_SelectedCellsNoValueDiff" xml:space="preserve">
+    <value>選択したセルにはマージ可能な値の差異が残っていません。</value>
+  </data>
+  <data name="Title_StageMerge" xml:space="preserve">
+    <value>マージをステージ</value>
+  </data>
+  <data name="Description_SyncColumns" xml:space="preserve">
+    <value>列 {0} を同期</value>
+  </data>
+  <data name="Description_ColumnLabel" xml:space="preserve">
+    <value>{0}列</value>
+  </data>
+  <data name="ListSeparator" xml:space="preserve">
+    <value>、</value>
+  </data>
+  <data name="Msg_NoStagedValueDiffInColumn" xml:space="preserve">
+    <value>この列にはステージできる値の差異がありません。</value>
+  </data>
+  <data name="Description_SyncRows" xml:space="preserve">
+    <value>{0} 行を同期</value>
+  </data>
+  <data name="Msg_SelectedRowsNoValueDiff" xml:space="preserve">
+    <value>選択した行にはマージ可能な値の差異が残っていません。</value>
+  </data>
+  <data name="Msg_NoStagedValueDiff" xml:space="preserve">
+    <value>ステージできる値の差異がありません。</value>
+  </data>
+  <data name="Description_SyncAllValues" xml:space="preserve">
+    <value>すべての値の差異を同期</value>
+  </data>
+  <data name="Description_SyncAllWithStructure" xml:space="preserve">
+    <value>すべての差異を同期（構造を含む）</value>
+  </data>
+  <data name="Msg_RunDiffFirst" xml:space="preserve">
+    <value>先に比較を実行してください。</value>
+  </data>
+  <data name="Title_ApplyChanges" xml:space="preserve">
+    <value>変更を適用</value>
+  </data>
+  <data name="Msg_RightIsSvnHistoryCantWrite" xml:space="preserve">
+    <value>右側は SVN 履歴コピーのため、書き戻し対象にできません。</value>
+  </data>
+  <data name="Msg_LeftIsSvnHistoryCantWrite" xml:space="preserve">
+    <value>左側は SVN 履歴コピーのため、書き戻し対象にできません。</value>
+  </data>
+  <data name="Title_CannotMerge" xml:space="preserve">
+    <value>マージできません</value>
+  </data>
+  <data name="Msg_NoApplicableDiffBlock" xml:space="preserve">
+    <value>適用できる差異ブロックがありません。</value>
+  </data>
+  <data name="Title_SvnBlockMerge" xml:space="preserve">
+    <value>SVN ブロックマージ</value>
+  </data>
+  <data name="Msg_ClickRowBlockCell" xml:space="preserve">
+    <value>解決する差異ブロック内の任意のセルをクリックしてください。</value>
+  </data>
+  <data name="Msg_ClickColumnBlockCell" xml:space="preserve">
+    <value>解決する列ブロック内の任意のセルをクリックしてください。</value>
+  </data>
+  <data name="Msg_NoMergeableDiff" xml:space="preserve">
+    <value>マージ可能な差異がありません。</value>
+  </data>
+  <data name="Msg_PendingApplyConstraint" xml:space="preserve">
+    <value>ステージした構造同期は同じ対象・方向・範囲である必要があります。全体同期は一度に 1 つだけステージできます。
+
+先に「保存」をクリックするか、既存のステージを取り消してください。</value>
+  </data>
+  <data name="Title_StageStructuralSync" xml:space="preserve">
+    <value>構造同期をステージ</value>
+  </data>
+  <data name="Msg_TargetIsTemporaryCantWrite" xml:space="preserve">
+    <value>対象ファイルは一時コピー（SVN 履歴バージョンなど）のため、書き戻せません：
+{0}
+
+作業コピー側にのみマージしてください。</value>
+  </data>
+  <data name="Title_CannotSave" xml:space="preserve">
+    <value>保存できません</value>
+  </data>
+  <data name="Msg_Writing" xml:space="preserve">
+    <value>書き込み中...</value>
+  </data>
+  <data name="Msg_RollbackFailed" xml:space="preserve">
+    <value>
+
+ロールバックに失敗しました。バックアップから手動で復元してください：
+{0}</value>
+  </data>
+  <data name="Msg_RolledBack" xml:space="preserve">
+    <value>
+
+今回書き込んだファイルをロールバックしました。</value>
+  </data>
+  <data name="Title_SaveFailed" xml:space="preserve">
+    <value>保存に失敗しました</value>
+  </data>
+  <data name="Msg_FormulasKept" xml:space="preserve">
+    <value>対象の数式セル {0} 個を保持しました：値の同期は数式を上書きしません。
+
+ソース値で数式を置き換えたい場合は、先に対象ファイルで数式を静的な値に変更してください。</value>
+  </data>
+  <data name="Title_FormulaCellsSkipped" xml:space="preserve">
+    <value>数式セルをスキップしました</value>
+  </data>
+  <data name="Msg_RestoreBytesFailed" xml:space="preserve">
+    <value>以下のファイルを未変更状態に戻せませんでした：
+
+{0}</value>
+  </data>
+  <data name="Title_RestoreBytesFailed" xml:space="preserve">
+    <value>元のバイトの復元に失敗しました</value>
+  </data>
+  <data name="Msg_ValueLine" xml:space="preserve">
+    <value>値: {0} [{1}]: {2} 個</value>
+  </data>
+  <data name="Msg_StructureLine" xml:space="preserve">
+    <value>構造: {0} → {1}</value>
+  </data>
+  <data name="Msg_SuffixReloadAfterSave" xml:space="preserve">
+    <value>
+
+保存後、現在のシートを再読み込みして比較します。</value>
+  </data>
+  <data name="Msg_SuffixMemoryAfterSave" xml:space="preserve">
+    <value>
+
+保存後はファイルを再読み込みせず、メモリ上の表示のみを更新します。</value>
+  </data>
+  <data name="Msg_ConfirmSave" xml:space="preserve">
+    <value>「値 → 構造」の順で書き込みます：
+{0}{1}</value>
+  </data>
+  <data name="Title_SaveMerge" xml:space="preserve">
+    <value>マージを保存</value>
+  </data>
+  <data name="Msg_TargetModifiedExternally" xml:space="preserve">
+    <value>比較後に対象ファイルが外部で変更されました：
+{0}
+
+このまま保存すると古い座標で書き込む可能性があります。続行しますか？</value>
+  </data>
+  <data name="Title_FileChanged" xml:space="preserve">
+    <value>ファイルが変更されました</value>
+  </data>
+  <data name="Msg_PendingChangesOnRediff" xml:space="preserve">
+    <value>未保存のマージ変更が {0} 件あります。
+
+はい：先に保存
+いいえ：変更を破棄
+キャンセル：戻る</value>
+  </data>
+  <data name="Msg_FileLockedRetry" xml:space="preserve">
+    <value>ファイルを読み取れません：他のプログラム（WPS / Excel など）で開かれています。
+
+ファイルを閉じてから「再試行」をクリックしてください。
+
+ファイル：
+{0}</value>
+  </data>
+  <data name="Title_FileLocked" xml:space="preserve">
+    <value>ファイル使用中</value>
+  </data>
+  <data name="Title_ReadFileFailed" xml:space="preserve">
+    <value>ファイルの読み取りに失敗しました</value>
+  </data>
+  <data name="Msg_ReadFileFailedDetail" xml:space="preserve">
+    <value>ファイルの読み取りに失敗しました。形式が正しく、他のプログラムで使用されていないことを確認してください。
+
+{0}</value>
+  </data>
+  <data name="Msg_ReadSheetNamesFailed" xml:space="preserve">
+    <value>シート名を読み取れません。ファイルを使用している Excel/WPS を閉じてから、再度「差分を抽出」をクリックしてください。</value>
+  </data>
+  <data name="Title_ReadFailed" xml:space="preserve">
+    <value>読み取りに失敗しました</value>
+  </data>
+  <data name="Desc_StructuralColumns" xml:space="preserve">
+    <value>  列の追加/削除を含む → 方向に従って列全体を対象に挿入/削除します</value>
+  </data>
+  <data name="Desc_TotalValueCells" xml:space="preserve">
+    <value>  合計 {0} 個の差異セル。値を対象ファイルに同期します</value>
+  </data>
+  <data name="Desc_InsertRows" xml:space="preserve">
+    <value>{0} 行を挿入</value>
+  </data>
+  <data name="Desc_DeleteRows" xml:space="preserve">
+    <value>{0} 行を削除</value>
+  </data>
+  <data name="Desc_ModifyRows" xml:space="preserve">
+    <value>{0} 行の値を書き戻し</value>
+  </data>
+  <data name="Desc_OnlyValueCells" xml:space="preserve">
+    <value>  (値の差異セルのみ)</value>
+  </data>
+  <data name="Desc_ValueDiffCells" xml:space="preserve">
+    <value>値の差異 {0} 個</value>
+  </data>
+  <data name="Desc_DeleteRightRows" xml:space="preserve">
+    <value>右側の {0} 行を削除</value>
+  </data>
+  <data name="Desc_InsertLeftRows" xml:space="preserve">
+    <value>左側に {0} 行を挿入</value>
+  </data>
+  <data name="Desc_InsertRightRows" xml:space="preserve">
+    <value>右側に {0} 行を挿入</value>
+  </data>
+  <data name="Desc_DeleteLeftRows" xml:space="preserve">
+    <value>左側の {0} 行を削除</value>
+  </data>
+  <data name="Desc_DeleteRightCols" xml:space="preserve">
+    <value>右側の {0} 列を削除</value>
+  </data>
+  <data name="Desc_InsertLeftCols" xml:space="preserve">
+    <value>左側に {0} 列を挿入</value>
+  </data>
+  <data name="Desc_InsertRightCols" xml:space="preserve">
+    <value>右側に {0} 列を挿入</value>
+  </data>
+  <data name="Desc_DeleteLeftCols" xml:space="preserve">
+    <value>左側の {0} 列を削除</value>
+  </data>
+  <data name="Desc_NoDiff" xml:space="preserve">
+    <value>
+  (差異なし)</value>
+  </data>
+  <data name="ListSeparator_Semicolon" xml:space="preserve">
+    <value>；</value>
   </data>
 </root>

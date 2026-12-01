@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:props="clr-namespace:ExcelMerge.GUI.Properties"
         mc:Ignorable="d"
         Title="ExcelMerge"
         Icon="/ExcelMerge.GUI;component/app.ico"
@@ -25,7 +26,7 @@
             <TextBlock x:Name="MessageText" TextWrapping="Wrap" FontSize="13" LineHeight="21"/>
         </ScrollViewer>
 
-        <Expander x:Name="DetailExpander" Grid.Row="1" Header="详细信息" Margin="0,12,0,0">
+        <Expander x:Name="DetailExpander" Grid.Row="1" Header="{x:Static props:Resources.Word_DetailInfo}" Margin="0,12,0,0">
             <Border BorderBrush="#DDDDDD" BorderThickness="1" Margin="0,6,0,0">
                 <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
                     <TextBox x:Name="DetailText" IsReadOnly="True" TextWrapping="Wrap"

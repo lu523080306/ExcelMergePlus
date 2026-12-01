@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Windows;
 using ExcelMerge.GUI.Commands;
@@ -83,8 +84,8 @@ namespace ExcelMerge.GUI
                 {
                     // 不要把完整堆栈塞进 MessageBox：文本过长会把弹窗撑满全屏，
                     // 按钮被挤出屏幕且难以拖动。详细堆栈仅用于日志/调试，此处只展示摘要。
-                    var message = $"程序遇到未处理的错误，即将关闭。\n\n{exception.Message}\n\n是否继续执行外部命令？";
-                    var result = MessageBox.Show(message, "程序错误", MessageBoxButton.YesNo, MessageBoxImage.Error);
+                    var message = string.Format(GUI.Properties.Resources.Msg_UnhandledError, exception.Message);
+                    var result = MessageBox.Show(message, GUI.Properties.Resources.Title_ProgramError, MessageBoxButton.YesNo, MessageBoxImage.Error);
                     executeExternalCommand = result == MessageBoxResult.Yes;
                 }
 
@@ -143,15 +144,55 @@ namespace ExcelMerge.GUI
             if (string.IsNullOrEmpty(Setting.Culture))
                 return;
 
+            var culture = CreateCultureOrDefault(Setting.Culture);
+
+            // 默认中文；如果中文卫星程序集缺失/损坏，按需求回退到英文。
+            // 其他非回退语言（如日语）缺少资源时也走同一回退，避免界面语言与设置不一致。
+            // 回退只影响本次运行的资源解析，不覆盖用户偏好；资源恢复后下次启动会自动用回中文。
+            if (!IsFallbackCulture(culture) && !IsCultureResourceAvailable(culture))
+                culture = new CultureInfo(ApplicationSetting.FallbackCulture);
+
             if (GUI.Properties.Resources.Culture != null)
             {
-                if (GUI.Properties.Resources.Culture.Name == Setting.Culture)
+                if (GUI.Properties.Resources.Culture.Name == culture.Name)
                     return;
 
                 MessageBox.Show(GUI.Properties.Resources.Message_Reboot);
             }
 
-            GUI.Properties.Resources.Culture = new System.Globalization.CultureInfo(Setting.Culture);
+            GUI.Properties.Resources.Culture = culture;
+        }
+
+        private static CultureInfo CreateCultureOrDefault(string name)
+        {
+            try
+            {
+                return new CultureInfo(name);
+            }
+            catch (CultureNotFoundException)
+            {
+                return new CultureInfo(ApplicationSetting.FallbackCulture);
+            }
+        }
+
+        private static bool IsFallbackCulture(CultureInfo culture)
+        {
+            return string.Equals(
+                culture.Name, ApplicationSetting.FallbackCulture, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsCultureResourceAvailable(CultureInfo culture)
+        {
+            try
+            {
+                // tryParents=false：只认该语言自己的卫星程序集，
+                // 不把英文中立资源误判成“中文资源可用”。
+                return GUI.Properties.Resources.ResourceManager.GetResourceSet(culture, true, false) != null;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         public IEnumerable<string> GetRecentFiles()

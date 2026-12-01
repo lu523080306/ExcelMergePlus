@@ -42,7 +42,7 @@ namespace ExcelMerge.GUI.Models
                 }
                 catch (Exception ex)
                 {
-                    error = "保存前备份失败：\n" + target + "\n" + ex.Message;
+                    error = string.Format(Properties.Resources.Msg_SaveBackupFailed, target, ex.Message);
                     Delete();
                     return false;
                 }

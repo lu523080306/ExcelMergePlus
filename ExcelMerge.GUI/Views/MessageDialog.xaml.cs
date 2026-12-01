@@ -16,14 +16,14 @@ namespace ExcelMerge.GUI.Views
         /// <summary>重试 / 取消。返回 true 表示重试。</summary>
         public static bool ShowRetry(Window owner, string title, string message, string detail)
         {
-            var dialog = Create(owner, title, message, detail, "重试", "取消");
+            var dialog = Create(owner, title, message, detail, Properties.Resources.Word_Retry, Properties.Resources.Word_Cancel);
             return dialog.ShowDialog() == true;
         }
 
         /// <summary>只有"确定"按钮。</summary>
         public static void ShowInfo(Window owner, string title, string message, string detail)
         {
-            var dialog = Create(owner, title, message, detail, "确定", null);
+            var dialog = Create(owner, title, message, detail, Properties.Resources.Word_OK, null);
             dialog.ShowDialog();
         }
 

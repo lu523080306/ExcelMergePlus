@@ -109,8 +109,8 @@ namespace ExcelMerge.GUI.Views
                 return;
 
             var result = MessageBox.Show(
-                "有未保存的合并改动，是否保存后关闭？",
-                "未保存的合并",
+                Properties.Resources.Msg_CloseWithUnsavedChanges,
+                Properties.Resources.Title_UnsavedMerge,
                 MessageBoxButton.YesNoCancel,
                 MessageBoxImage.Warning);
 

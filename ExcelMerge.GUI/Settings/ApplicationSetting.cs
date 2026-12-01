@@ -15,6 +15,10 @@ namespace ExcelMerge.GUI.Settings
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                 "ExcelMerge", "ExcelMerge.yml");
 
+        /// <summary>默认界面语言；中文资源不可用时回退到 <see cref="FallbackCulture"/>。</summary>
+        public const string DefaultCulture = "zh-CN";
+        public const string FallbackCulture = "en-US";
+
         private bool skipFirstBlankRows;
         public bool SkipFirstBlankRows
         {
@@ -267,7 +271,7 @@ namespace ExcelMerge.GUI.Settings
         {
             if (string.IsNullOrEmpty(Culture))
             {
-                Culture = System.Threading.Thread.CurrentThread.CurrentCulture.Name;
+                Culture = DefaultCulture;
                 isChanged |= true;
             }
 

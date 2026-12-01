@@ -1035,6 +1035,15 @@ namespace ExcelMerge.GUI.Properties {
         }
         
         /// <summary>
+        ///   Chinese に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Word_Chinese {
+            get {
+                return ResourceManager.GetString("Word_Chinese", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Edit に類似しているローカライズされた文字列を検索します。
         /// </summary>
         public static string Word_Edit {
@@ -1257,6 +1266,717 @@ namespace ExcelMerge.GUI.Properties {
             get {
                 return ResourceManager.GetString("Word_Tool", resourceCulture);
             }
+        }        
+        /// <summary>
+        ///   An unhandled error occurred and the program will close.  {0}  Continue executing the external command? に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_UnhandledError {
+            get {
+                return ResourceManager.GetString("Msg_UnhandledError", resourceCulture);
+            }
         }
+        
+        /// <summary>
+        ///   Program Error に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Title_ProgramError {
+            get {
+                return ResourceManager.GetString("Title_ProgramError", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Failed to back up before saving: {0} {1} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_SaveBackupFailed {
+            get {
+                return ResourceManager.GetString("Msg_SaveBackupFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   SVN Block Mode に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string MergeMode_SvnBlock {
+            get {
+                return ResourceManager.GetString("MergeMode_SvnBlock", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   SVN Read-only に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string MergeMode_SvnReadOnly {
+            get {
+                return ResourceManager.GetString("MergeMode_SvnReadOnly", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Normal Comparison に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string MergeMode_Normal {
+            get {
+                return ResourceManager.GetString("MergeMode_Normal", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Unsaved merge changes に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string ToolTip_HasPendingChanges {
+            get {
+                return ResourceManager.GetString("ToolTip_HasPendingChanges", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Details に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Word_DetailInfo {
+            get {
+                return ResourceManager.GetString("Word_DetailInfo", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Retry に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Word_Retry {
+            get {
+                return ResourceManager.GetString("Word_Retry", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   OK に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Word_OK {
+            get {
+                return ResourceManager.GetString("Word_OK", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   There are unsaved merge changes. Save before closing? に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_CloseWithUnsavedChanges {
+            get {
+                return ResourceManager.GetString("Msg_CloseWithUnsavedChanges", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Unsaved Merge に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Title_UnsavedMerge {
+            get {
+                return ResourceManager.GetString("Title_UnsavedMerge", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Sync selected cells に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Description_SyncSelectedCell {
+            get {
+                return ResourceManager.GetString("Description_SyncSelectedCell", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The selected structural cells cannot be applied individually: • Structural columns: click any cell in the column to sync the whole column. • Added/removed rows: if the target row does not exist, use whole-row sync to insert/delete. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_StructuralCellsNotMergeable {
+            get {
+                return ResourceManager.GetString("Msg_StructuralCellsNotMergeable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The selected cells no longer contain mergeable value differences. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_SelectedCellsNoValueDiff {
+            get {
+                return ResourceManager.GetString("Msg_SelectedCellsNoValueDiff", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Stage Merge に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Title_StageMerge {
+            get {
+                return ResourceManager.GetString("Title_StageMerge", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Sync columns {0} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Description_SyncColumns {
+            get {
+                return ResourceManager.GetString("Description_SyncColumns", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   {0} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Description_ColumnLabel {
+            get {
+                return ResourceManager.GetString("Description_ColumnLabel", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   ,  に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string ListSeparator {
+            get {
+                return ResourceManager.GetString("ListSeparator", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   This column has no value differences that can be staged. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_NoStagedValueDiffInColumn {
+            get {
+                return ResourceManager.GetString("Msg_NoStagedValueDiffInColumn", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Sync {0} rows に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Description_SyncRows {
+            get {
+                return ResourceManager.GetString("Description_SyncRows", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The selected rows no longer contain mergeable value differences. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_SelectedRowsNoValueDiff {
+            get {
+                return ResourceManager.GetString("Msg_SelectedRowsNoValueDiff", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   There are no value differences that can be staged. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_NoStagedValueDiff {
+            get {
+                return ResourceManager.GetString("Msg_NoStagedValueDiff", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Sync all value differences に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Description_SyncAllValues {
+            get {
+                return ResourceManager.GetString("Description_SyncAllValues", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Sync all differences (including structure) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Description_SyncAllWithStructure {
+            get {
+                return ResourceManager.GetString("Description_SyncAllWithStructure", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Please run a comparison first. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_RunDiffFirst {
+            get {
+                return ResourceManager.GetString("Msg_RunDiffFirst", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Apply Changes に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Title_ApplyChanges {
+            get {
+                return ResourceManager.GetString("Title_ApplyChanges", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The right side is an SVN history copy and cannot be used as a write-back target. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_RightIsSvnHistoryCantWrite {
+            get {
+                return ResourceManager.GetString("Msg_RightIsSvnHistoryCantWrite", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The left side is an SVN history copy and cannot be used as a write-back target. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_LeftIsSvnHistoryCantWrite {
+            get {
+                return ResourceManager.GetString("Msg_LeftIsSvnHistoryCantWrite", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Cannot Merge に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Title_CannotMerge {
+            get {
+                return ResourceManager.GetString("Title_CannotMerge", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   There is no applicable difference block. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_NoApplicableDiffBlock {
+            get {
+                return ResourceManager.GetString("Msg_NoApplicableDiffBlock", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   SVN Block Merge に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Title_SvnBlockMerge {
+            get {
+                return ResourceManager.GetString("Title_SvnBlockMerge", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Please click any cell in the difference block you want to resolve. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_ClickRowBlockCell {
+            get {
+                return ResourceManager.GetString("Msg_ClickRowBlockCell", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Please click any cell in the column block you want to resolve. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_ClickColumnBlockCell {
+            get {
+                return ResourceManager.GetString("Msg_ClickColumnBlockCell", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   There are no mergeable differences. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_NoMergeableDiff {
+            get {
+                return ResourceManager.GetString("Msg_NoMergeableDiff", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Staged structural syncs must share the same target, direction, and scope; only one full sync can be staged at a time.  Please click "Save" or undo the existing staged changes first. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_PendingApplyConstraint {
+            get {
+                return ResourceManager.GetString("Msg_PendingApplyConstraint", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Stage Structural Sync に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Title_StageStructuralSync {
+            get {
+                return ResourceManager.GetString("Title_StageStructuralSync", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The target file is a temporary copy (such as an SVN history version) and cannot be written back: {0}  Please merge only into the working copy side. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_TargetIsTemporaryCantWrite {
+            get {
+                return ResourceManager.GetString("Msg_TargetIsTemporaryCantWrite", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Cannot Save に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Title_CannotSave {
+            get {
+                return ResourceManager.GetString("Title_CannotSave", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Writing... に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_Writing {
+            get {
+                return ResourceManager.GetString("Msg_Writing", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///     Rollback failed. Please restore manually from the backup: {0} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_RollbackFailed {
+            get {
+                return ResourceManager.GetString("Msg_RollbackFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///     The files written in this save have been rolled back. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_RolledBack {
+            get {
+                return ResourceManager.GetString("Msg_RolledBack", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Save Failed に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Title_SaveFailed {
+            get {
+                return ResourceManager.GetString("Title_SaveFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   {0} formula cells in the target were preserved: value sync does not overwrite formulas.  If you really want to replace a formula with the source value, first change the formula to a static value in the target file. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_FormulasKept {
+            get {
+                return ResourceManager.GetString("Msg_FormulasKept", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Formula Cells Skipped に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Title_FormulaCellsSkipped {
+            get {
+                return ResourceManager.GetString("Title_FormulaCellsSkipped", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The following files could not be restored to an unmodified state:  {0} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_RestoreBytesFailed {
+            get {
+                return ResourceManager.GetString("Msg_RestoreBytesFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Failed to Restore Original Bytes に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Title_RestoreBytesFailed {
+            get {
+                return ResourceManager.GetString("Title_RestoreBytesFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Value: {0} [{1}]: {2} cell(s) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_ValueLine {
+            get {
+                return ResourceManager.GetString("Msg_ValueLine", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Structure: {0} → {1} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_StructureLine {
+            get {
+                return ResourceManager.GetString("Msg_StructureLine", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///     The current sheet will be reloaded and compared after saving. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_SuffixReloadAfterSave {
+            get {
+                return ResourceManager.GetString("Msg_SuffixReloadAfterSave", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///     The in-memory display will be updated directly after saving without reloading the file. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_SuffixMemoryAfterSave {
+            get {
+                return ResourceManager.GetString("Msg_SuffixMemoryAfterSave", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The following will be written in the order "values first, then structure": {0}{1} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_ConfirmSave {
+            get {
+                return ResourceManager.GetString("Msg_ConfirmSave", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Save Merge に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Title_SaveMerge {
+            get {
+                return ResourceManager.GetString("Title_SaveMerge", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   The target file was modified externally after the comparison: {0}  Continuing to save may write using outdated coordinates. Continue anyway? に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_TargetModifiedExternally {
+            get {
+                return ResourceManager.GetString("Msg_TargetModifiedExternally", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   File Changed に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Title_FileChanged {
+            get {
+                return ResourceManager.GetString("Title_FileChanged", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   There are {0} unsaved merge changes.  Yes: save first No: discard changes Cancel: go back に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_PendingChangesOnRediff {
+            get {
+                return ResourceManager.GetString("Msg_PendingChangesOnRediff", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Cannot read the file: it is opened by another application (such as WPS / Excel).  Close the file first, then click "Retry".  File: {0} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_FileLockedRetry {
+            get {
+                return ResourceManager.GetString("Msg_FileLockedRetry", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   File In Use に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Title_FileLocked {
+            get {
+                return ResourceManager.GetString("Title_FileLocked", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Failed to Read File に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Title_ReadFileFailed {
+            get {
+                return ResourceManager.GetString("Title_ReadFileFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Failed to read the file. Make sure the format is correct and the file is not in use by another application.  {0} に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_ReadFileFailedDetail {
+            get {
+                return ResourceManager.GetString("Msg_ReadFileFailedDetail", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Cannot read sheet names. Close the Excel/WPS instance using the file, then click "Extract Diff" again. に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Msg_ReadSheetNamesFailed {
+            get {
+                return ResourceManager.GetString("Msg_ReadSheetNamesFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Read Failed に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Title_ReadFailed {
+            get {
+                return ResourceManager.GetString("Title_ReadFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///     Contains added/removed columns → will insert/delete them into the target as a whole according to the direction に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Desc_StructuralColumns {
+            get {
+                return ResourceManager.GetString("Desc_StructuralColumns", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///     {0} differing cells in total; values will be synced to the target file に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Desc_TotalValueCells {
+            get {
+                return ResourceManager.GetString("Desc_TotalValueCells", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Insert {0} row(s) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Desc_InsertRows {
+            get {
+                return ResourceManager.GetString("Desc_InsertRows", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Delete {0} row(s) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Desc_DeleteRows {
+            get {
+                return ResourceManager.GetString("Desc_DeleteRows", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Rewrite values for {0} whole row(s) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Desc_ModifyRows {
+            get {
+                return ResourceManager.GetString("Desc_ModifyRows", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///     (value cells only) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Desc_OnlyValueCells {
+            get {
+                return ResourceManager.GetString("Desc_OnlyValueCells", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   {0} differing cell(s) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Desc_ValueDiffCells {
+            get {
+                return ResourceManager.GetString("Desc_ValueDiffCells", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Delete {0} row(s) on the right に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Desc_DeleteRightRows {
+            get {
+                return ResourceManager.GetString("Desc_DeleteRightRows", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Insert {0} row(s) on the left に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Desc_InsertLeftRows {
+            get {
+                return ResourceManager.GetString("Desc_InsertLeftRows", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Insert {0} row(s) on the right に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Desc_InsertRightRows {
+            get {
+                return ResourceManager.GetString("Desc_InsertRightRows", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Delete {0} row(s) on the left に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Desc_DeleteLeftRows {
+            get {
+                return ResourceManager.GetString("Desc_DeleteLeftRows", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Delete {0} column(s) on the right に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Desc_DeleteRightCols {
+            get {
+                return ResourceManager.GetString("Desc_DeleteRightCols", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Insert {0} column(s) on the left に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Desc_InsertLeftCols {
+            get {
+                return ResourceManager.GetString("Desc_InsertLeftCols", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Insert {0} column(s) on the right に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Desc_InsertRightCols {
+            get {
+                return ResourceManager.GetString("Desc_InsertRightCols", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Delete {0} column(s) on the left に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Desc_DeleteLeftCols {
+            get {
+                return ResourceManager.GetString("Desc_DeleteLeftCols", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///      (no differences) に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string Desc_NoDiff {
+            get {
+                return ResourceManager.GetString("Desc_NoDiff", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   ;  に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string ListSeparator_Semicolon {
+            get {
+                return ResourceManager.GetString("ListSeparator_Semicolon", resourceCulture);
+            }
+        }
+
     }
 }
