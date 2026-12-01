@@ -411,8 +411,13 @@ namespace ExcelMerge.GUI.Views
 
         private void SyncRowHeight(IUnityContainer container)
         {
-            var grids = container.ResolveAll<FastGridControl>();
-            if (!grids.Any())
+            var grids = container.ResolveAll<FastGridControl>().ToList();
+            if (grids.Count == 0)
+                return;
+
+            // 固定行高时两侧 CalculateModelRowHeight 都返回 DefaultSize，逐行同步没有意义；
+            // 大表（显示窗口仍可能保留数万行）上这一步会白白遍历整表。
+            if (grids.All(g => !g.AllowFlexibleRows))
                 return;
 
             foreach (var grid in grids)
@@ -530,6 +535,13 @@ namespace ExcelMerge.GUI.Views
         }
 
 
+        /// <summary>
+        /// 小地图最多参与着色的行数。稠密差异（例如 4.8 万行里 3.5 万行都有差异）时，
+        /// 逐行建字典 + 每列 GetCell + 每个色块一个 Rectangle 会把 UI 线程卡住；
+        /// 超过该值时按行桶采样，每个桶只取第一条差异行（小地图高度远小于该值，视觉无损失）。
+        /// </summary>
+        private const int MaxLocationColorRows = 1000;
+
         private static List<KeyValuePair<int, Dictionary<int, Color?>>> CreateColorMap(FastGridControl dataGrid)
         {
             var ret = new List<KeyValuePair<int, Dictionary<int, Color?>>>();
@@ -542,12 +554,26 @@ namespace ExcelMerge.GUI.Views
                 return ret;
 
             var rowCount = model.RowCount - model.GetHiddenRows(dataGrid).Count;
+            var sample = rowCount > MaxLocationColorRows;
+            var sampledBucket = -1;
+
             for (int i = 0; i < rowCount; i++)
             {
                 // 等值行不会有任何颜色。原实现对每个格子都调一次 GetCell，
                 // 大表会退化成 行×列 次状态判定；跳过等值行只剩差异行×列。
                 if (!model.IsModifiedRow(i, true))
                     continue;
+
+                if (sample)
+                {
+                    // 每个行桶只取第一条差异行：颜色仍覆盖整个滚动范围，
+                    // 但不会为上万行稠密差异创建上万个字典和色块。
+                    var bucket = (int)((long)i * MaxLocationColorRows / rowCount);
+                    if (bucket == sampledBucket)
+                        continue;
+
+                    sampledBucket = bucket;
+                }
 
                 var columnColorMap = new Dictionary<int, Color?>(model.ColumnCount);
                 for (int j = 0, ccount = model.ColumnCount; j < ccount; j++)

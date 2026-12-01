@@ -372,6 +372,9 @@
   <data name="Msg_ReadingFiles" xml:space="preserve">
     <value>读取文件 ...</value>
   </data>
+  <data name="Msg_ComparingFiles" xml:space="preserve">
+    <value>正在比较 ...</value>
+  </data>
   <data name="Msg_WarnSize" xml:space="preserve">
     <value>记录太多，只显示差异</value>
   </data>

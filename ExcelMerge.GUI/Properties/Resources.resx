@@ -375,6 +375,9 @@
   <data name="Msg_ReadingFiles" xml:space="preserve">
     <value>Reading Files ...</value>
   </data>
+  <data name="Msg_ComparingFiles" xml:space="preserve">
+    <value>Comparing Files ...</value>
+  </data>
   <data name="Msg_WarnSize" xml:space="preserve">
     <value>There are too many records. Display only around diff.</value>
   </data>

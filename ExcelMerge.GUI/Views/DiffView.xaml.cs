@@ -9,7 +9,6 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Threading;
 using Microsoft.Practices.Unity;
 using FastWpfGrid;
 using NetDiff;
@@ -29,8 +28,9 @@ namespace ExcelMerge.GUI.Views
         private FastGridControl pendingColumnGrid;
         private int? pendingColumnIndex;
         private bool isLock;
-        // 下拉框切换 Sheet 已排队，等待下拉框完成选择处理后再执行对比。
+        // 下拉框切换 Sheet 已排队，等待下拉列表关闭后再执行对比。
         private bool isSheetSwitchPending;
+        private int pendingSheetSwitchIndex = -1;
         private const string srcKey = "src";
         private const string dstKey = "dst";
 
@@ -2491,7 +2491,29 @@ namespace ExcelMerge.GUI.Views
                 if (srcSheet.Rows.Count > 10000 || dstSheet.Rows.Count > 10000)
                     MessageBox.Show(Properties.Resources.Msg_WarnSize);
 
-                diff = ExcelSheet.Diff(srcSheet, dstSheet, diffConfig);
+                // 大表 Diff 可能持续数秒；放到模态进度窗的后台线程执行，避免提示框关闭后
+                // UI 线程被同步对比卡住。小表保持原地执行，避免进度窗一闪而过。
+                var compareConfig = new ExcelSheetDiffConfig
+                {
+                    SrcHeaderIndex = diffConfig.SrcHeaderIndex,
+                    DstHeaderIndex = diffConfig.DstHeaderIndex,
+                    IgnoreCase = diffConfig.IgnoreCase,
+                    IgnoreWhitespace = diffConfig.IgnoreWhitespace,
+                };
+                if (srcSheet.Rows.Count > 10000 || dstSheet.Rows.Count > 10000)
+                {
+                    ExcelSheetDiff computedDiff = null;
+                    ProgressWindow.DoWorkWithModal(progress =>
+                    {
+                        progress.Report(Properties.Resources.Msg_ComparingFiles);
+                        computedDiff = ExcelSheet.Diff(srcSheet, dstSheet, compareConfig);
+                    });
+                    diff = computedDiff;
+                }
+                else
+                {
+                    diff = ExcelSheet.Diff(srcSheet, dstSheet, compareConfig);
+                }
 
                 // O1：缓存列表里只保留当前 Sheet 对，避免切换下拉框时二次触发。
                 isLock = true;
@@ -2696,8 +2718,8 @@ namespace ExcelMerge.GUI.Views
         }
 
         /// <summary>
-        /// 手动从下拉框切换 Sheet：与“上一个/下一个表格”一致，两侧按同一序号成对切换，
-        /// 然后重新读取并对比。任一文件没有该序号的 Sheet 时不切换，保持两侧成对。
+        /// 手动从下拉框切换 Sheet：两侧按同一序号成对切换，然后重新读取并对比。
+        /// 任一文件没有该序号的 Sheet 时不切换，保持两侧成对。
         /// 初始化绑定与 ExecuteDiff 回写 SelectedIndex 也会触发本事件，需过滤防重入。
         /// </summary>
         private void SheetCombobox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
@@ -2717,39 +2739,64 @@ namespace ExcelMerge.GUI.Views
                 DstSheetCombobox.SelectedIndex == currentDstIndex)
                 return;
 
-            var index = combo.SelectedIndex;
-            isSheetSwitchPending = true;
-
-            // 不能在这里同步执行 ExecuteDiff：SelectionChanged 尚未返回时下拉框仍持有
-            // 鼠标捕获，期间弹出的进度窗/提示框会卡住消息循环，表现为整个 UI 无响应。
-            // 延后到下拉框完成选择处理后再走与上一个/下一个按钮相同的切换流程。
-            Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+            if (combo.IsDropDownOpen)
             {
-                try
-                {
-                    if (index >= SrcSheetCombobox.Items.Count || index >= DstSheetCombobox.Items.Count)
-                    {
-                        // 另一侧没有同序号 Sheet：回退，避免出现“单边切换”。
-                        RestoreSheetPairSelection(currentSrcIndex, currentDstIndex);
-                        return;
-                    }
+                // 弹出列表尚未关闭：此时仍在 ComboBox 的嵌套消息循环里，弹出进度窗/提示框
+                // 会因下拉框持有鼠标捕获而卡住 UI。只记录目标，等 DropDownClosed 回到
+                // 主消息循环后，再走与“上一张/下一张”按钮完全相同的切换流程。
+                isSheetSwitchPending = true;
+                pendingSheetSwitchIndex = combo.SelectedIndex;
+                return;
+            }
 
-                    SwitchToSheetPair(index, index);
+            // 键盘在未展开列表上改选择：没有弹层捕获，直接按按钮同一路径执行。
+            ApplySheetComboSwitch(combo.SelectedIndex, currentSrcIndex, currentDstIndex);
+        }
 
-                    // 用户取消（未完成修改确认）或读取失败时回退选择，避免下拉框与当前对比不一致。
-                    var newSrcIndex = vm.GetSrcSheetIndex(currentSheetDiff.SrcSheet.Name);
-                    var newDstIndex = vm.GetDstSheetIndex(currentSheetDiff.DstSheet.Name);
-                    if (SrcSheetCombobox.SelectedIndex != newSrcIndex ||
-                        DstSheetCombobox.SelectedIndex != newDstIndex)
-                    {
-                        RestoreSheetPairSelection(newSrcIndex, newDstIndex);
-                    }
-                }
-                finally
-                {
-                    isSheetSwitchPending = false;
-                }
-            }));
+        /// <summary>下拉列表关闭（切回主消息循环）后再执行挂起的 Sheet 切换。</summary>
+        private void SheetCombobox_DropDownClosed(object sender, EventArgs e)
+        {
+            if (!isSheetSwitchPending)
+                return;
+
+            isSheetSwitchPending = false;
+            var index = pendingSheetSwitchIndex;
+            pendingSheetSwitchIndex = -1;
+
+            var vm = GetViewModel();
+            if (index < 0 || vm == null || currentSheetDiff == null)
+                return;
+
+            ApplySheetComboSwitch(
+                index,
+                vm.GetSrcSheetIndex(currentSheetDiff.SrcSheet.Name),
+                vm.GetDstSheetIndex(currentSheetDiff.DstSheet.Name));
+        }
+
+        /// <summary>两侧成对切到指定序号并重新对比（下拉框与上一个/下一个按钮共用）。</summary>
+        private void ApplySheetComboSwitch(int index, int currentSrcIndex, int currentDstIndex)
+        {
+            if (index >= SrcSheetCombobox.Items.Count || index >= DstSheetCombobox.Items.Count)
+            {
+                // 另一侧没有同序号 Sheet：回退，避免出现“单边切换”。
+                RestoreSheetPairSelection(currentSrcIndex, currentDstIndex);
+                return;
+            }
+
+            SwitchToSheetPair(index, index);
+
+            // 用户取消（未完成修改确认）或读取失败时回退选择，避免下拉框与当前对比不一致。
+            var vm = GetViewModel();
+            if (vm == null || currentSheetDiff == null)
+                return;
+
+            var newSrcIndex = vm.GetSrcSheetIndex(currentSheetDiff.SrcSheet.Name);
+            var newDstIndex = vm.GetDstSheetIndex(currentSheetDiff.DstSheet.Name);
+            if (SrcSheetCombobox.SelectedIndex != newSrcIndex ||
+                DstSheetCombobox.SelectedIndex != newDstIndex)
+            {
+                RestoreSheetPairSelection(newSrcIndex, newDstIndex);
+            }
         }
 
         /// <summary>两侧成对切到指定序号并重新对比（下拉框与上一个/下一个按钮共用）。</summary>
