@@ -521,4 +521,283 @@
   <data name="Word_Chinese" xml:space="preserve">
     <value>中文</value>
   </data>
+  <data name="Msg_UnhandledError" xml:space="preserve">
+    <value>程序遇到未处理的错误，即将关闭。
+
+{0}
+
+是否继续执行外部命令？</value>
+  </data>
+  <data name="Title_ProgramError" xml:space="preserve">
+    <value>程序错误</value>
+  </data>
+  <data name="Msg_SaveBackupFailed" xml:space="preserve">
+    <value>保存前备份失败：
+{0}
+{1}</value>
+  </data>
+  <data name="MergeMode_SvnBlock" xml:space="preserve">
+    <value>SVN 分块模式</value>
+  </data>
+  <data name="MergeMode_SvnReadOnly" xml:space="preserve">
+    <value>SVN 只读</value>
+  </data>
+  <data name="MergeMode_Normal" xml:space="preserve">
+    <value>普通对比</value>
+  </data>
+  <data name="ToolTip_HasPendingChanges" xml:space="preserve">
+    <value>有未保存的合并改动</value>
+  </data>
+  <data name="Word_DetailInfo" xml:space="preserve">
+    <value>详细信息</value>
+  </data>
+  <data name="Word_Retry" xml:space="preserve">
+    <value>重试</value>
+  </data>
+  <data name="Word_OK" xml:space="preserve">
+    <value>确定</value>
+  </data>
+  <data name="Msg_CloseWithUnsavedChanges" xml:space="preserve">
+    <value>有未保存的合并改动，是否保存后关闭？</value>
+  </data>
+  <data name="Title_UnsavedMerge" xml:space="preserve">
+    <value>未保存的合并</value>
+  </data>
+  <data name="Description_SyncSelectedCell" xml:space="preserve">
+    <value>同步选中格</value>
+  </data>
+  <data name="Msg_StructuralCellsNotMergeable" xml:space="preserve">
+    <value>选中的结构格无法单独落位：
+• 结构列：点击该列任意格即可同步整列；
+• 新增/删除行：目标行不存在时，请用整行同步插入/删除。</value>
+  </data>
+  <data name="Msg_SelectedCellsNoValueDiff" xml:space="preserve">
+    <value>选中的格子已没有可合并的值差异。</value>
+  </data>
+  <data name="Title_StageMerge" xml:space="preserve">
+    <value>暂存合并</value>
+  </data>
+  <data name="Description_SyncColumns" xml:space="preserve">
+    <value>同步列 {0}</value>
+  </data>
+  <data name="Description_ColumnLabel" xml:space="preserve">
+    <value>{0}列</value>
+  </data>
+  <data name="ListSeparator" xml:space="preserve">
+    <value>、</value>
+  </data>
+  <data name="Msg_NoStagedValueDiffInColumn" xml:space="preserve">
+    <value>该列没有可暂存的值差异。</value>
+  </data>
+  <data name="Description_SyncRows" xml:space="preserve">
+    <value>同步 {0} 行</value>
+  </data>
+  <data name="Msg_SelectedRowsNoValueDiff" xml:space="preserve">
+    <value>选中的行已没有可合并的值差异。</value>
+  </data>
+  <data name="Msg_NoStagedValueDiff" xml:space="preserve">
+    <value>没有可暂存的值差异。</value>
+  </data>
+  <data name="Description_SyncAllValues" xml:space="preserve">
+    <value>同步全部值差异</value>
+  </data>
+  <data name="Description_SyncAllWithStructure" xml:space="preserve">
+    <value>同步全部差异（含结构）</value>
+  </data>
+  <data name="Msg_RunDiffFirst" xml:space="preserve">
+    <value>请先执行一次对比。</value>
+  </data>
+  <data name="Title_ApplyChanges" xml:space="preserve">
+    <value>应用改动</value>
+  </data>
+  <data name="Msg_RightIsSvnHistoryCantWrite" xml:space="preserve">
+    <value>右侧是 SVN 历史副本，不能作为写回目标。</value>
+  </data>
+  <data name="Msg_LeftIsSvnHistoryCantWrite" xml:space="preserve">
+    <value>左侧是 SVN 历史副本，不能作为写回目标。</value>
+  </data>
+  <data name="Title_CannotMerge" xml:space="preserve">
+    <value>无法合并</value>
+  </data>
+  <data name="Msg_NoApplicableDiffBlock" xml:space="preserve">
+    <value>当前没有可应用的差异块。</value>
+  </data>
+  <data name="Title_SvnBlockMerge" xml:space="preserve">
+    <value>SVN 分块合并</value>
+  </data>
+  <data name="Msg_ClickRowBlockCell" xml:space="preserve">
+    <value>请先点击要解决的差异块中的任意格子。</value>
+  </data>
+  <data name="Msg_ClickColumnBlockCell" xml:space="preserve">
+    <value>请先点击要解决的列块中的任意格子。</value>
+  </data>
+  <data name="Msg_NoMergeableDiff" xml:space="preserve">
+    <value>没有可合并的差异。</value>
+  </data>
+  <data name="Msg_PendingApplyConstraint" xml:space="preserve">
+    <value>暂存的结构同步必须保持同一目标、同一方向、同一范围；全量同步一次只能暂存一个。
+
+请先点击“保存”或撤销已有暂存。</value>
+  </data>
+  <data name="Title_StageStructuralSync" xml:space="preserve">
+    <value>暂存结构同步</value>
+  </data>
+  <data name="Msg_TargetIsTemporaryCantWrite" xml:space="preserve">
+    <value>目标文件是临时副本（如 SVN 历史版本），不能写回：
+{0}
+
+请只对工作副本一侧执行合并。</value>
+  </data>
+  <data name="Title_CannotSave" xml:space="preserve">
+    <value>无法保存</value>
+  </data>
+  <data name="Msg_Writing" xml:space="preserve">
+    <value>正在写入...</value>
+  </data>
+  <data name="Msg_RollbackFailed" xml:space="preserve">
+    <value>
+
+回滚失败，请用备份手动恢复：
+{0}</value>
+  </data>
+  <data name="Msg_RolledBack" xml:space="preserve">
+    <value>
+
+已回滚本次已写入的文件。</value>
+  </data>
+  <data name="Title_SaveFailed" xml:space="preserve">
+    <value>保存失败</value>
+  </data>
+  <data name="Msg_FormulasKept" xml:space="preserve">
+    <value>已保留 {0} 个目标公式格：值同步不会覆盖公式。
+
+如果确实要用来源值替换公式，请先在目标文件中把公式改为静态值。</value>
+  </data>
+  <data name="Title_FormulaCellsSkipped" xml:space="preserve">
+    <value>公式格已跳过</value>
+  </data>
+  <data name="Msg_RestoreBytesFailed" xml:space="preserve">
+    <value>以下文件未能恢复为无修改状态：
+
+{0}</value>
+  </data>
+  <data name="Title_RestoreBytesFailed" xml:space="preserve">
+    <value>恢复原始字节失败</value>
+  </data>
+  <data name="Msg_ValueLine" xml:space="preserve">
+    <value>值: {0} [{1}]: {2} 个</value>
+  </data>
+  <data name="Msg_StructureLine" xml:space="preserve">
+    <value>结构: {0} → {1}</value>
+  </data>
+  <data name="Msg_SuffixReloadAfterSave" xml:space="preserve">
+    <value>
+
+保存后会重新读取当前 Sheet 并对比。</value>
+  </data>
+  <data name="Msg_SuffixMemoryAfterSave" xml:space="preserve">
+    <value>
+
+保存后直接更新内存显示，不重新读取文件。</value>
+  </data>
+  <data name="Msg_ConfirmSave" xml:space="preserve">
+    <value>将按“先值、后结构”的顺序写入：
+{0}{1}</value>
+  </data>
+  <data name="Title_SaveMerge" xml:space="preserve">
+    <value>保存合并</value>
+  </data>
+  <data name="Msg_TargetModifiedExternally" xml:space="preserve">
+    <value>目标文件在对比后被外部修改过：
+{0}
+
+继续保存可能按旧坐标写入。是否仍然继续？</value>
+  </data>
+  <data name="Title_FileChanged" xml:space="preserve">
+    <value>文件已变化</value>
+  </data>
+  <data name="Msg_PendingChangesOnRediff" xml:space="preserve">
+    <value>当前有 {0} 个未保存的合并改动。
+
+是：先保存
+否：丢弃改动
+取消：返回</value>
+  </data>
+  <data name="Msg_FileLockedRetry" xml:space="preserve">
+    <value>无法读取文件：它正在被其他程序（如 WPS / Excel）打开。
+
+请先关闭该文件，再点击「重试」。
+
+文件：
+{0}</value>
+  </data>
+  <data name="Title_FileLocked" xml:space="preserve">
+    <value>文件被占用</value>
+  </data>
+  <data name="Title_ReadFileFailed" xml:space="preserve">
+    <value>读取文件失败</value>
+  </data>
+  <data name="Msg_ReadFileFailedDetail" xml:space="preserve">
+    <value>读取文件失败。请确认文件格式正确、未被其他程序占用。
+
+{0}</value>
+  </data>
+  <data name="Msg_ReadSheetNamesFailed" xml:space="preserve">
+    <value>无法读取 Sheet 名。请关闭占用该文件的 Excel/WPS 后重新点击“提取差异”。</value>
+  </data>
+  <data name="Title_ReadFailed" xml:space="preserve">
+    <value>读取失败</value>
+  </data>
+  <data name="Desc_StructuralColumns" xml:space="preserve">
+    <value>  含新增/删除列 → 将按方向整体插入/删除到目标文件</value>
+  </data>
+  <data name="Desc_TotalValueCells" xml:space="preserve">
+    <value>  共 {0} 个差异格，将值同步到目标文件</value>
+  </data>
+  <data name="Desc_InsertRows" xml:space="preserve">
+    <value>插入 {0} 行</value>
+  </data>
+  <data name="Desc_DeleteRows" xml:space="preserve">
+    <value>删除 {0} 行</value>
+  </data>
+  <data name="Desc_ModifyRows" xml:space="preserve">
+    <value>整行值回写 {0} 行</value>
+  </data>
+  <data name="Desc_OnlyValueCells" xml:space="preserve">
+    <value>  (仅值差异格)</value>
+  </data>
+  <data name="Desc_ValueDiffCells" xml:space="preserve">
+    <value>值差异 {0} 格</value>
+  </data>
+  <data name="Desc_DeleteRightRows" xml:space="preserve">
+    <value>删除右侧 {0} 行</value>
+  </data>
+  <data name="Desc_InsertLeftRows" xml:space="preserve">
+    <value>插入左侧 {0} 行</value>
+  </data>
+  <data name="Desc_InsertRightRows" xml:space="preserve">
+    <value>插入右侧 {0} 行</value>
+  </data>
+  <data name="Desc_DeleteLeftRows" xml:space="preserve">
+    <value>删除左侧 {0} 行</value>
+  </data>
+  <data name="Desc_DeleteRightCols" xml:space="preserve">
+    <value>删除右侧 {0} 列</value>
+  </data>
+  <data name="Desc_InsertLeftCols" xml:space="preserve">
+    <value>插入左侧 {0} 列</value>
+  </data>
+  <data name="Desc_InsertRightCols" xml:space="preserve">
+    <value>插入右侧 {0} 列</value>
+  </data>
+  <data name="Desc_DeleteLeftCols" xml:space="preserve">
+    <value>删除左侧 {0} 列</value>
+  </data>
+  <data name="Desc_NoDiff" xml:space="preserve">
+    <value>
+  (无差异)</value>
+  </data>
+  <data name="ListSeparator_Semicolon" xml:space="preserve">
+    <value>；</value>
+  </data>
 </root>

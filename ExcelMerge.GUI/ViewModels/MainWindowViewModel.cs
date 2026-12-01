@@ -109,7 +109,10 @@ namespace ExcelMerge.GUI.ViewModels
             ExternalCommands = App.Instance.Setting.ExternalCommands.ToList();
             FileSettings = App.Instance.Setting.FileSettings.ToList();
             RecentFileSets = App.Instance.GetRecentFileSets().Select(i => $"{i.Item1} | {i.Item2}").ToList();
-            CultureName = App.Instance.Setting.Culture;
+            // 以实际生效的界面语言为准：中文资源缺失时会回退英文，
+            // 此时不能让菜单仍显示“中文已选中”。
+            CultureName = ExcelMerge.GUI.Properties.Resources.Culture?.Name
+                ?? App.Instance.Setting.Culture;
         }
 
         private void OpenExternalCommandsWindow()
@@ -173,6 +176,10 @@ namespace ExcelMerge.GUI.ViewModels
             App.Instance.Setting.Culture = calture;
             App.Instance.Setting.Save();
             App.Instance.UpdateResourceCulture();
+
+            // 资源缺失时 UpdateResourceCulture 会回退英文；同步菜单选中状态。
+            CultureName = ExcelMerge.GUI.Properties.Resources.Culture?.Name
+                ?? App.Instance.Setting.Culture;
         }
     }
 }

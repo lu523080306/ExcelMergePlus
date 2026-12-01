@@ -97,7 +97,11 @@
                 <MenuItem Header="{x:Static props:Resources.MenuItem_FileSettings}"
                           Command="{Binding OpenFileSettingsWindowCommand}"/>
                 <MenuItem Header="{x:Static props:Resources.Word_Language}">
-                    <MenuItem Header="{x:Static props:Resources.Word_English}" 
+                    <MenuItem Header="{x:Static props:Resources.Word_Chinese}"
+                              Command="{Binding ChangeLanguageCommand}"
+                              CommandParameter="zh-CN"
+                              IsEnabled="{Binding CultureName,Converter={StaticResource CultureNameConverter}, ConverterParameter='zh-CN'}"/>
+                    <MenuItem Header="{x:Static props:Resources.Word_English}"
                               Command="{Binding ChangeLanguageCommand}"
                               CommandParameter="en-US"
                               IsEnabled="{Binding CultureName,Converter={StaticResource CultureNameConverter}, ConverterParameter='en-US'}"/>

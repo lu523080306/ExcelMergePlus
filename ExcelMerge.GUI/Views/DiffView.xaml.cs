@@ -444,7 +444,7 @@ namespace ExcelMerge.GUI.Views
                 selectedCells, direction, currentSheetDiff);
             if (selectedPatches.Count > 0)
             {
-                ApplyPatches(selectedPatches, "同步选中格");
+                ApplyPatches(selectedPatches, Properties.Resources.Description_SyncSelectedCell);
                 return;
             }
 
@@ -455,9 +455,9 @@ namespace ExcelMerge.GUI.Views
                     c.Status == ExcelCellStatus.Added || c.Status == ExcelCellStatus.Removed);
                 MessageBox.Show(
                     hasStructuralSelection
-                        ? "选中的结构格无法单独落位：\n• 结构列：点击该列任意格即可同步整列；\n• 新增/删除行：目标行不存在时，请用整行同步插入/删除。"
-                        : "选中的格子已没有可合并的值差异。",
-                    "暂存合并", MessageBoxButton.OK, MessageBoxImage.Information);
+                        ? Properties.Resources.Msg_StructuralCellsNotMergeable
+                        : Properties.Resources.Msg_SelectedCellsNoValueDiff,
+                    Properties.Resources.Title_StageMerge, MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 
@@ -469,15 +469,17 @@ namespace ExcelMerge.GUI.Views
         private bool ApplyColumnsIntent(
             HashSet<int> columns, ExcelDiffDirection direction, string targetPath, string targetSheet)
         {
-            var colNames = string.Join("、", columns.OrderBy(c => c).Select(c => DiffGridModel.GetExcelColumnLetter(c) + "列"));
-            var description = "同步列 " + colNames;
+            var colNames = string.Join(Properties.Resources.ListSeparator,
+                columns.OrderBy(c => c).Select(c => string.Format(
+                    Properties.Resources.Description_ColumnLabel, DiffGridModel.GetExcelColumnLetter(c))));
+            var description = string.Format(Properties.Resources.Description_SyncColumns, colNames);
 
             if (ColumnsAreValueOnly(columns))
             {
                 var patches = mergeOverlay.CreateValuePatches(SelectCellsForColumns(columns), direction);
                 if (patches.Count == 0)
                 {
-                    MessageBox.Show("该列没有可暂存的值差异。", "暂存合并", MessageBoxButton.OK, MessageBoxImage.Information);
+                    MessageBox.Show(Properties.Resources.Msg_NoStagedValueDiffInColumn, Properties.Resources.Title_StageMerge, MessageBoxButton.OK, MessageBoxImage.Information);
                     return false;
                 }
 
@@ -494,14 +496,14 @@ namespace ExcelMerge.GUI.Views
         private bool ApplyRowsIntent(
             HashSet<int> rows, ExcelDiffDirection direction, string targetPath, string targetSheet)
         {
-            var description = string.Format("同步 {0} 行", rows.Count);
+            var description = string.Format(Properties.Resources.Description_SyncRows, rows.Count);
 
             if (!HasStructuralChanges(rows))
             {
                 var patches = mergeOverlay.CreateValuePatches(SelectCellsForRows(rows), direction);
                 if (patches.Count == 0)
                 {
-                    MessageBox.Show("选中的行已没有可合并的值差异。", "暂存合并", MessageBoxButton.OK, MessageBoxImage.Information);
+                    MessageBox.Show(Properties.Resources.Msg_SelectedRowsNoValueDiff, Properties.Resources.Title_StageMerge, MessageBoxButton.OK, MessageBoxImage.Information);
                     return false;
                 }
 
@@ -523,17 +525,17 @@ namespace ExcelMerge.GUI.Views
                 var patches = mergeOverlay.CreateValuePatches(SelectAllCells(), direction);
                 if (patches.Count == 0)
                 {
-                    MessageBox.Show("没有可暂存的值差异。", "暂存合并", MessageBoxButton.OK, MessageBoxImage.Information);
+                    MessageBox.Show(Properties.Resources.Msg_NoStagedValueDiff, Properties.Resources.Title_StageMerge, MessageBoxButton.OK, MessageBoxImage.Information);
                     return false;
                 }
 
-                return ApplyPatches(patches, "同步全部值差异");
+                return ApplyPatches(patches, Properties.Resources.Description_SyncAllValues);
             }
 
             var preview = mergeOverlay.CreatePreviewPatches(SelectAllCells(), direction);
             return QueuePendingApply(new PendingApply(
                 MergeApplyScope.Full, direction, null,
-                targetPath, targetSheet, "同步全部差异（含结构）", currentSheetDiff, preview));
+                targetPath, targetSheet, Properties.Resources.Description_SyncAllWithStructure, currentSheetDiff, preview));
         }
 
         /// <summary>方向可用性兜底：按钮已按方向禁用，这里防止菜单/快捷键绕过。</summary>
@@ -541,7 +543,7 @@ namespace ExcelMerge.GUI.Views
         {
             if (currentSheetDiff == null)
             {
-                MessageBox.Show("请先执行一次对比。", "应用改动",
+                MessageBox.Show(Properties.Resources.Msg_RunDiffFirst, Properties.Resources.Title_ApplyChanges,
                     MessageBoxButton.OK, MessageBoxImage.Information);
                 return false;
             }
@@ -557,9 +559,9 @@ namespace ExcelMerge.GUI.Views
                 return true;
 
             var message = direction == ExcelDiffDirection.SrcToDst
-                ? "右侧是 SVN 历史副本，不能作为写回目标。"
-                : "左侧是 SVN 历史副本，不能作为写回目标。";
-            MessageBox.Show(message, "无法合并", MessageBoxButton.OK, MessageBoxImage.Warning);
+                ? Properties.Resources.Msg_RightIsSvnHistoryCantWrite
+                : Properties.Resources.Msg_LeftIsSvnHistoryCantWrite;
+            MessageBox.Show(message, Properties.Resources.Title_CannotMerge, MessageBoxButton.OK, MessageBoxImage.Warning);
             return false;
         }
 
@@ -693,7 +695,7 @@ namespace ExcelMerge.GUI.Views
             var plan = BuildCurrentMergeBlockPlan(direction);
             if (plan == null || plan.Blocks.Count == 0)
             {
-                MessageBox.Show("当前没有可应用的差异块。", "SVN 分块合并",
+                MessageBox.Show(Properties.Resources.Msg_NoApplicableDiffBlock, Properties.Resources.Title_SvnBlockMerge,
                     MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
@@ -703,9 +705,9 @@ namespace ExcelMerge.GUI.Views
             {
                 MessageBox.Show(
                     plan.Mode == MergeBlockMode.Row
-                        ? "请先点击要解决的差异块中的任意格子。"
-                        : "请先点击要解决的列块中的任意格子。",
-                    "SVN 分块合并", MessageBoxButton.OK, MessageBoxImage.Information);
+                        ? Properties.Resources.Msg_ClickRowBlockCell
+                        : Properties.Resources.Msg_ClickColumnBlockCell,
+                    Properties.Resources.Title_SvnBlockMerge, MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 
@@ -1039,7 +1041,7 @@ namespace ExcelMerge.GUI.Views
         {
             if (mergeSession == null || patches == null || patches.Count == 0)
             {
-                MessageBox.Show("没有可合并的差异。", "暂存合并", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(Properties.Resources.Msg_NoMergeableDiff, Properties.Resources.Title_StageMerge, MessageBoxButton.OK, MessageBoxImage.Information);
                 return false;
             }
 
@@ -1081,8 +1083,8 @@ namespace ExcelMerge.GUI.Views
                 if (!sameTarget || !sameIntent || apply.Scope == MergeApplyScope.Full)
                 {
                     MessageBox.Show(
-                        "暂存的结构同步必须保持同一目标、同一方向、同一范围；全量同步一次只能暂存一个。\n\n请先点击“保存”或撤销已有暂存。",
-                        "暂存结构同步", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        Properties.Resources.Msg_PendingApplyConstraint,
+                        Properties.Resources.Title_StageStructuralSync, MessageBoxButton.OK, MessageBoxImage.Warning);
                     return false;
                 }
             }
@@ -1246,9 +1248,8 @@ namespace ExcelMerge.GUI.Views
                 if (invalidTarget != null)
                 {
                     MessageBox.Show(
-                        "目标文件是临时副本（如 SVN 历史版本），不能写回：\n" + invalidTarget +
-                        "\n\n请只对工作副本一侧执行合并。",
-                        "无法保存", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        string.Format(Properties.Resources.Msg_TargetIsTemporaryCantWrite, invalidTarget),
+                        Properties.Resources.Title_CannotSave, MessageBoxButton.OK, MessageBoxImage.Warning);
                     return false;
                 }
             }
@@ -1261,7 +1262,7 @@ namespace ExcelMerge.GUI.Views
             {
                 ProgressWindow.DoWorkWithModal(progress =>
                 {
-                    progress.Report("正在写入...");
+                    progress.Report(Properties.Resources.Msg_Writing);
 
                     string backupError;
                     if (!backups.Create(targetFiles, out backupError))
@@ -1301,14 +1302,14 @@ namespace ExcelMerge.GUI.Views
                 var message = applyError;
                 if (rollbackErrors.Count > 0)
                 {
-                    message += "\n\n回滚失败，请用备份手动恢复：\n" + string.Join("\n", rollbackErrors);
+                    message += string.Format(Properties.Resources.Msg_RollbackFailed, string.Join("\n", rollbackErrors));
                 }
                 else if (backups.Count > 0)
                 {
-                    message += "\n\n已回滚本次已写入的文件。";
+                    message += Properties.Resources.Msg_RolledBack;
                 }
 
-                MessageBox.Show(message, "保存失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(message, Properties.Resources.Title_SaveFailed, MessageBoxButton.OK, MessageBoxImage.Error);
                 return false;
             }
 
@@ -1325,17 +1326,15 @@ namespace ExcelMerge.GUI.Views
             if (skippedFormulaCells > 0)
             {
                 MessageBox.Show(
-                    "已保留 " + skippedFormulaCells + " 个目标公式格：值同步不会覆盖公式。\n\n" +
-                    "如果确实要用来源值替换公式，请先在目标文件中把公式改为静态值。",
-                    "公式格已跳过", MessageBoxButton.OK, MessageBoxImage.Information);
+                    string.Format(Properties.Resources.Msg_FormulasKept, skippedFormulaCells),
+                    Properties.Resources.Title_FormulaCellsSkipped, MessageBoxButton.OK, MessageBoxImage.Information);
             }
 
             if (restoreWarnings.Count > 0)
             {
                 MessageBox.Show(
-                    "以下文件未能恢复为无修改状态：\n\n" +
-                    string.Join("\n\n", restoreWarnings),
-                    "恢复原始字节失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    string.Format(Properties.Resources.Msg_RestoreBytesFailed, string.Join("\n\n", restoreWarnings)),
+                    Properties.Resources.Title_RestoreBytesFailed, MessageBoxButton.OK, MessageBoxImage.Warning);
             }
 
             if (hasStructureSave)
@@ -1434,9 +1433,8 @@ namespace ExcelMerge.GUI.Views
                 return;
 
             MessageBox.Show(
-                "以下文件未能恢复为无修改状态：\n\n" +
-                string.Join("\n\n", warnings),
-                "恢复原始字节失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+                string.Format(Properties.Resources.Msg_RestoreBytesFailed, string.Join("\n\n", warnings)),
+                Properties.Resources.Title_RestoreBytesFailed, MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         /// <summary>
         /// 写盘后核对内容：目标与另一侧内容一致时，直接用对侧原始字节覆盖目标。
@@ -1487,24 +1485,25 @@ namespace ExcelMerge.GUI.Views
                 lines.AddRange(mergeSession.Patches
                     .GroupBy(p => new { p.Key.TargetFile, p.Key.SheetName })
                     .Select(g => string.Format(
-                        "值: {0} [{1}]: {2} 个", g.Key.TargetFile, g.Key.SheetName, g.Count())));
+                        Properties.Resources.Msg_ValueLine, g.Key.TargetFile, g.Key.SheetName, g.Count())));
             }
 
             if (mergeSession.HasPendingApply)
             {
                 lines.AddRange(mergeSession.PendingApplies
-                    .Select(a => "结构: " + a.Description + " → " + a.TargetFile));
+                    .Select(a => string.Format(
+                        Properties.Resources.Msg_StructureLine, a.Description, a.TargetFile)));
             }
 
             var hasStructure = mergeSession.HasPendingApply ||
                 mergeSession.Patches.Any(p => p.InsertRowIfMissing);
             var suffix = hasStructure
-                ? "\n\n保存后会重新读取当前 Sheet 并对比。"
-                : "\n\n保存后直接更新内存显示，不重新读取文件。";
+                ? Properties.Resources.Msg_SuffixReloadAfterSave
+                : Properties.Resources.Msg_SuffixMemoryAfterSave;
 
             var answer = MessageBox.Show(
-                "将按“先值、后结构”的顺序写入：\n" + string.Join("\n", lines) + suffix,
-                "保存合并", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                string.Format(Properties.Resources.Msg_ConfirmSave, string.Join("\n", lines), suffix),
+                Properties.Resources.Title_SaveMerge, MessageBoxButton.YesNo, MessageBoxImage.Question);
             return answer == MessageBoxResult.Yes;
         }
 
@@ -1642,9 +1641,8 @@ namespace ExcelMerge.GUI.Views
             if (baseline.HasValue && current.HasValue && baseline.Value != current.Value)
             {
                 var answer = MessageBox.Show(
-                    "目标文件在对比后被外部修改过：\n" + targetFile +
-                    "\n\n继续保存可能按旧坐标写入。是否仍然继续？",
-                    "文件已变化", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                    string.Format(Properties.Resources.Msg_TargetModifiedExternally, targetFile),
+                    Properties.Resources.Title_FileChanged, MessageBoxButton.YesNo, MessageBoxImage.Warning);
                 return answer == MessageBoxResult.Yes;
             }
 
@@ -1883,9 +1881,8 @@ namespace ExcelMerge.GUI.Views
                 return true;
 
             var result = MessageBox.Show(
-                string.Format("当前有 {0} 个未保存的合并改动。\n\n是：先保存\n否：丢弃改动\n取消：返回",
-                    mergeSession.Count),
-                "未保存的合并", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
+                string.Format(Properties.Resources.Msg_PendingChangesOnRediff, mergeSession.Count),
+                Properties.Resources.Title_UnsavedMerge, MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
 
             if (result == MessageBoxResult.Cancel)
                 return false;
@@ -2061,7 +2058,7 @@ namespace ExcelMerge.GUI.Views
                     || currentSheetDiff.ColumnStatusMap[c] == ExcelColumnStatus.Deleted));
 
             if (structural)
-                return "  含新增/删除列 → 将按方向整体插入/删除到目标文件";
+                return Properties.Resources.Desc_StructuralColumns;
 
             var total = 0;
             foreach (var c in columns)
@@ -2074,7 +2071,7 @@ namespace ExcelMerge.GUI.Views
                 }
             }
 
-            return "  共 " + total + " 个差异格，将值同步到目标文件";
+            return string.Format(Properties.Resources.Desc_TotalValueCells, total);
         }
 
         /// <summary>行的同步摘要（"同步选中行"确认弹窗用，只统计操作类型，不展示数据）。</summary>
@@ -2111,11 +2108,13 @@ namespace ExcelMerge.GUI.Views
             }
 
             var parts = new List<string>();
-            if (insert > 0) parts.Add("插入 " + insert + " 行");
-            if (del > 0) parts.Add("删除 " + del + " 行");
-            if (modify > 0) parts.Add("整行值回写 " + modify + " 行");
+            if (insert > 0) parts.Add(string.Format(Properties.Resources.Desc_InsertRows, insert));
+            if (del > 0) parts.Add(string.Format(Properties.Resources.Desc_DeleteRows, del));
+            if (modify > 0) parts.Add(string.Format(Properties.Resources.Desc_ModifyRows, modify));
 
-            return parts.Count == 0 ? "  (仅值差异格)" : "  " + string.Join("；", parts);
+            return parts.Count == 0
+                ? Properties.Resources.Desc_OnlyValueCells
+                : "  " + string.Join(Properties.Resources.ListSeparator_Semicolon, parts);
         }
 
         private string DescribeFullDiff(ExcelDiffDirection direction)
@@ -2146,13 +2145,19 @@ namespace ExcelMerge.GUI.Views
             }
 
             var parts = new List<string>();
-            if (modCells > 0) parts.Add("值差异 " + modCells + " 格");
-            if (addRows > 0) parts.Add((srcToDst ? "删除右侧 " : "插入左侧 ") + addRows + " 行");
-            if (remRows > 0) parts.Add((srcToDst ? "插入右侧 " : "删除左侧 ") + remRows + " 行");
-            if (addCols > 0) parts.Add((srcToDst ? "删除右侧 " : "插入左侧 ") + addCols + " 列");
-            if (remCols > 0) parts.Add((srcToDst ? "插入右侧 " : "删除左侧 ") + remCols + " 列");
+            if (modCells > 0) parts.Add(string.Format(Properties.Resources.Desc_ValueDiffCells, modCells));
+            if (addRows > 0) parts.Add(string.Format(
+                srcToDst ? Properties.Resources.Desc_DeleteRightRows : Properties.Resources.Desc_InsertLeftRows, addRows));
+            if (remRows > 0) parts.Add(string.Format(
+                srcToDst ? Properties.Resources.Desc_InsertRightRows : Properties.Resources.Desc_DeleteLeftRows, remRows));
+            if (addCols > 0) parts.Add(string.Format(
+                srcToDst ? Properties.Resources.Desc_DeleteRightCols : Properties.Resources.Desc_InsertLeftCols, addCols));
+            if (remCols > 0) parts.Add(string.Format(
+                srcToDst ? Properties.Resources.Desc_InsertRightCols : Properties.Resources.Desc_DeleteLeftCols, remCols));
 
-            return parts.Count == 0 ? "\n  (无差异)" : "\n  " + string.Join("；", parts);
+            return parts.Count == 0
+                ? Properties.Resources.Desc_NoDiff
+                : "\n  " + string.Join(Properties.Resources.ListSeparator_Semicolon, parts);
         }
 
         private ExcelSheetReadConfig CreateReadConfig()
@@ -2226,9 +2231,8 @@ namespace ExcelMerge.GUI.Views
 
                     if (lockedPath != null)
                     {
-                        var retry = MessageDialog.ShowRetry(owner, "文件被占用",
-                            "无法读取文件：它正在被其他程序（如 WPS / Excel）打开。\n\n" +
-                            "请先关闭该文件，再点击「重试」。\n\n文件：\n" + lockedPath,
+                        var retry = MessageDialog.ShowRetry(owner, Properties.Resources.Title_FileLocked,
+                            string.Format(Properties.Resources.Msg_FileLockedRetry, lockedPath),
                             ex.Message);
 
                         if (retry)
@@ -2244,8 +2248,8 @@ namespace ExcelMerge.GUI.Views
                         throw new OperationCanceledException();
                     }
 
-                    MessageDialog.ShowInfo(owner, "读取文件失败",
-                        "读取文件失败。请确认文件格式正确、未被其他程序占用。\n\n" + ex.Message,
+                    MessageDialog.ShowInfo(owner, Properties.Resources.Title_ReadFileFailed,
+                        string.Format(Properties.Resources.Msg_ReadFileFailedDetail, ex.Message),
                         ex.ToString());
 
                     throw new OperationCanceledException();
@@ -2422,8 +2426,8 @@ namespace ExcelMerge.GUI.Views
                     dstNames == null || dstNames.Count == 0)
                 {
                     MessageBox.Show(
-                        "无法读取 Sheet 名。请关闭占用该文件的 Excel/WPS 后重新点击“提取差异”。",
-                        "读取失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        Properties.Resources.Msg_ReadSheetNamesFailed,
+                        Properties.Resources.Title_ReadFailed, MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
