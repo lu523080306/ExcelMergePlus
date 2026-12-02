@@ -48,6 +48,7 @@ for %%P in (
   CreateRowProbe
   CompareOptionsProbe
   StructureXmlProbe
+  SearchProbe
 ) do (
   "%CSC%" /nologo /t:exe /out:"%BIN%\%%P.exe" "%PROBES%\%%P.cs" %REFS% >nul
   if errorlevel 1 (
@@ -108,6 +109,10 @@ if errorlevel 1 set "RC=1"
 
 echo --- selection_sync_probe ---
 "%BIN%\selection_sync_probe.exe"
+if errorlevel 1 set "RC=1"
+
+echo --- SearchProbe (sparse equal-cell search) ---
+"%BIN%\SearchProbe.exe" "%FIX%"
 if errorlevel 1 set "RC=1"
 
 echo --- CreateRowProbe (48k rows, threshold 500ms) ---

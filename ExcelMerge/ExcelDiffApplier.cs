@@ -448,11 +448,27 @@ namespace ExcelMerge
                 if (!existsInTarget)
                     continue;
 
-                // 目标独有行：行同步/全量由行结构操作处理；列同步按“源侧无此行”写空
-                if (!existsInOther && !includeTargetOnlyRows)
-                    continue;
-
                 var targetRow = (srcToDst ? row.DstRowIndex : row.SrcRowIndex).Value;
+
+                // 目标独有行：行同步/全量由行结构操作处理；列同步按“源侧无此行”写空。
+                if (!existsInOther)
+                {
+                    if (!includeTargetOnlyRows)
+                        continue;
+
+                    // O2 阶段 C：结构行不再存格，按列计划把选中列清空（空值 RemoveCell 幂等）。
+                    for (var c = 0; c < plan.WriteCol.Length; c++)
+                    {
+                        var col = plan.WriteCol[c];
+                        if (col < 0)
+                            continue;
+
+                        target.SetCellValue(targetRow, col, string.Empty);
+                        result.AppliedCellCount++;
+                    }
+
+                    continue;
+                }
 
                 foreach (var cellPair in row.Cells)
                 {
@@ -495,7 +511,7 @@ namespace ExcelMerge
 
                 if (inTarget && inOther)
                 {
-                    FlushColumnGap(wants, gapAnchor, plan, cellPlan, srcToDst, ops, extraByRow);
+                    FlushColumnGap(diff, wants, gapAnchor, plan, cellPlan, srcToDst, ops, extraByRow);
                     gapAnchor = TargetRow(row, srcToDst) + 1;
                 }
                 else if (inTarget)
@@ -511,7 +527,7 @@ namespace ExcelMerge
                 }
             }
 
-            FlushColumnGap(wants, gapAnchor, plan, cellPlan, srcToDst, ops, extraByRow);
+            FlushColumnGap(diff, wants, gapAnchor, plan, cellPlan, srcToDst, ops, extraByRow);
 
             ops.Sort((a, b) =>
             {
@@ -532,14 +548,15 @@ namespace ExcelMerge
 
         /// <summary>把空档里对侧独有行插到锚点位置（同锚点多行按对齐顺序逆序执行）。</summary>
         private static void FlushColumnGap(
-            List<ExcelRowDiff> wants, int gapAnchor, ColumnPlan plan, ColumnPlan cellPlan, bool srcToDst,
+            ExcelSheetDiff diff, List<ExcelRowDiff> wants, int gapAnchor,
+            ColumnPlan plan, ColumnPlan cellPlan, bool srcToDst,
             List<RowOp> ops, Dictionary<int, List<CellOnlyChange>> extraByRow)
         {
             foreach (var want in wants)
             {
                 // 只写选中列：其他列留空，列同步不应把整行都带过去；
                 // 额外单格（如用户单独点的 C5/D6）合并进同一行。
-                var values = BuildInsertValues(want, srcToDst, plan, selectedColumnsOnly: true);
+                var values = BuildInsertValues(diff, want, srcToDst, plan, selectedColumnsOnly: true);
                 MergeCellChanges(ref values, want.Index, cellPlan, extraByRow);
 
                 if (!values.Any(v => !string.IsNullOrEmpty(v)))
@@ -713,7 +730,7 @@ namespace ExcelMerge
                     Key = nextTargetRow ?? appendAnchor,
                     IsDelete = false,
                     Seq = key,
-                    Values = BuildInsertValues(row, srcToDst, plan),
+                    Values = BuildInsertValues(diff, row, srcToDst, plan),
                 });
             }
 
@@ -757,20 +774,35 @@ namespace ExcelMerge
         /// 其余列留空，避免“同步一列却把整行都带过去”。
         /// </summary>
         private static string[] BuildInsertValues(
-            ExcelRowDiff row, bool srcToDst, ColumnPlan plan, bool selectedColumnsOnly = false)
+            ExcelSheetDiff diff, ExcelRowDiff row, bool srcToDst, ColumnPlan plan,
+            bool selectedColumnsOnly = false)
         {
             var values = new string[plan.Count < 0 ? 0 : plan.Count];
             for (var i = 0; i < values.Length; i++)
                 values[i] = string.Empty;
 
-            foreach (var pair in row.Cells)
+            // O2 阶段 C：结构行不再逐格存值，按“来源侧原始行 + 对齐列映射”重建整行。
+            var sourceRow = srcToDst ? row.SrcRow : row.DstRow;
+            var sourceMap = srcToDst
+                ? diff.SrcCellIndexByAlignedColumn
+                : diff.DstCellIndexByAlignedColumn;
+            if (sourceRow == null || sourceMap == null)
+                return values;
+
+            var columnCount = Math.Min(sourceMap.Length, plan.WriteCol.Length);
+            for (var alignedColumn = 0; alignedColumn < columnCount; alignedColumn++)
             {
-                var col = selectedColumnsOnly ? plan.WriteCol[pair.Key] : plan.PostOpCol[pair.Key];
+                var col = selectedColumnsOnly
+                    ? plan.WriteCol[alignedColumn]
+                    : plan.PostOpCol[alignedColumn];
                 if (col < 0 || col >= values.Length)
                     continue;
 
-                var cell = pair.Value;
-                values[col] = srcToDst ? cell.SrcCell.Value : cell.DstCell.Value;
+                var sourceIndex = sourceMap[alignedColumn];
+                if (sourceIndex < 0 || sourceIndex >= sourceRow.Cells.Count)
+                    continue;
+
+                values[col] = sourceRow.Cells[sourceIndex].Value;
             }
 
             return values;
@@ -800,15 +832,25 @@ namespace ExcelMerge
         {
             var needed = new HashSet<int>();
             var status = diff.ColumnStatusMap;
+            var sourceMap = srcToDst
+                ? diff.SrcCellIndexByAlignedColumn
+                : diff.DstCellIndexByAlignedColumn;
+            if (sourceMap == null)
+                return needed;
 
             foreach (var pair in diff.Rows)
             {
                 if (!selected.Contains(pair.Key))
                     continue;
 
-                foreach (var cellPair in pair.Value.Cells)
+                var row = pair.Value;
+                var sourceRow = srcToDst ? row.SrcRow : row.DstRow;
+                if (sourceRow == null)
+                    continue;
+
+                // O2 阶段 C：结构行没有格对象，按来源侧映射枚举对侧独有列的值。
+                for (var c = 0; c < sourceMap.Length; c++)
                 {
-                    var c = cellPair.Key;
                     var s = status != null && status.ContainsKey(c) ? status[c] : ExcelColumnStatus.None;
 
                     // 对侧独有：srcToDst 时是 Deleted；反向时是 Inserted
@@ -818,9 +860,11 @@ namespace ExcelMerge
                     if (!isOtherOnly)
                         continue;
 
-                    var cell = cellPair.Value;
-                    var value = srcToDst ? cell.SrcCell.Value : cell.DstCell.Value;
-                    if (!string.IsNullOrEmpty(value))
+                    var index = sourceMap[c];
+                    if (index < 0 || index >= sourceRow.Cells.Count)
+                        continue;
+
+                    if (!string.IsNullOrEmpty(sourceRow.Cells[index].Value))
                         needed.Add(c);
                 }
             }
@@ -830,11 +874,8 @@ namespace ExcelMerge
 
         private static int GetAlignedColumnCount(ExcelSheetDiff diff)
         {
-            var count = 0;
-            foreach (var row in diff.Rows.Values)
-                count = Math.Max(count, row.Cells.Count);
-
-            return count;
+            // O2 阶段 A：优先使用列对齐结果显式记录的对齐列数；手工构造的 diff 回退旧口径。
+            return diff.AlignedColumnCount;
         }
 
         /// <summary>
@@ -863,6 +904,31 @@ namespace ExcelMerge
                         continue;
 
                     return cell.SrcCell.OriginalColumnIndex - (c - insBefore[c]);
+                }
+            }
+
+            // O2 阶段 C：结构行与等值表没有差异格，按目标侧原始行 + 列映射找第一个真实格。
+            var targetMap = srcToDst
+                ? diff.DstCellIndexByAlignedColumn
+                : diff.SrcCellIndexByAlignedColumn;
+            if (targetMap != null)
+            {
+                foreach (var pair in diff.Rows)
+                {
+                    var targetRow = srcToDst ? pair.Value.DstRow : pair.Value.SrcRow;
+                    if (targetRow == null)
+                        continue;
+
+                    var columnCount = Math.Min(targetMap.Length, delBefore.Length);
+                    for (var c = 0; c < columnCount; c++)
+                    {
+                        var index = targetMap[c];
+                        if (index < 0 || index >= targetRow.Cells.Count)
+                            continue;
+
+                        return targetRow.Cells[index].OriginalColumnIndex -
+                               (c - (srcToDst ? delBefore[c] : insBefore[c]));
+                    }
                 }
             }
 

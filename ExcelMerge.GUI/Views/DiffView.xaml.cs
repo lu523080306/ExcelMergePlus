@@ -915,7 +915,7 @@ namespace ExcelMerge.GUI.Views
                 if (!currentSheetDiff.Rows.TryGetValue(idx, out row))
                     continue;
 
-                foreach (var cell in row.Cells.Values)
+                foreach (var cell in currentSheetDiff.EnumerateCellDiffs(row))
                     yield return cell;
             }
         }
@@ -927,10 +927,10 @@ namespace ExcelMerge.GUI.Views
 
             foreach (var row in currentSheetDiff.Rows.Values)
             {
-                foreach (var pair in row.Cells)
+                foreach (var cell in currentSheetDiff.EnumerateCellDiffs(row))
                 {
-                    if (columns.Contains(pair.Key))
-                        yield return pair.Value;
+                    if (columns.Contains(cell.ColumnIndex))
+                        yield return cell;
                 }
             }
         }
@@ -942,7 +942,7 @@ namespace ExcelMerge.GUI.Views
 
             foreach (var row in currentSheetDiff.Rows.Values)
             {
-                foreach (var cell in row.Cells.Values)
+                foreach (var cell in currentSheetDiff.EnumerateCellDiffs(row))
                     yield return cell;
             }
         }
@@ -1984,13 +1984,13 @@ namespace ExcelMerge.GUI.Views
 
             foreach (var row in currentSheetDiff.Rows.Values)
             {
-                ExcelCellDiff cell;
-                if (!row.Cells.TryGetValue(column, out cell))
+                var view = currentSheetDiff.GetCellView(row, column);
+                if (!view.IsValid)
                     continue;
 
-                if (HasCellValue(cell.SrcCell))
+                if (HasCellValue(view.SrcCell))
                     srcHasValue = true;
-                if (HasCellValue(cell.DstCell))
+                if (HasCellValue(view.DstCell))
                     dstHasValue = true;
 
                 if (srcHasValue && dstHasValue)
@@ -2097,7 +2097,11 @@ namespace ExcelMerge.GUI.Views
             foreach (var idx in diffRowIndexes)
             {
                 ExcelRowDiff rowDiff;
-                if (!currentSheetDiff.Rows.TryGetValue(idx, out rowDiff) || rowDiff.Cells.Count == 0)
+                if (!currentSheetDiff.Rows.TryGetValue(idx, out rowDiff))
+                    continue;
+
+                // 阶段 C：结构行不建格，不能仅凭 Cells.Count 判空行。
+                if (!rowDiff.IsAdded() && !rowDiff.IsRemoved() && rowDiff.Cells.Count == 0)
                     continue;
 
                 if (rowDiff.IsAdded() || rowDiff.IsRemoved())

@@ -234,10 +234,12 @@ namespace ExcelMerge.GUI.Models
 
         private static int GetAlignedColumnCount(ExcelSheetDiff diff)
         {
-            var count = 0;
-            foreach (var row in diff.Rows.Values)
-                count = Math.Max(count, row.Cells.Count);
+            // 真实 diff 使用阶段 A 固化的显式列数（= ColumnStatusMap.Count）。
+            if (diff.HasExplicitColumnLayout)
+                return diff.AlignedColumnCount;
 
+            // 手工构造的 diff 保持旧口径：行格数与列状态表取大。
+            var count = diff.AlignedColumnCount;
             if (diff.ColumnStatusMap != null)
                 count = Math.Max(count, diff.ColumnStatusMap.Count);
 

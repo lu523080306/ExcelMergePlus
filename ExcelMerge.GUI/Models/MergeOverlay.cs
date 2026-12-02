@@ -55,6 +55,32 @@ namespace ExcelMerge.GUI.Models
             return false;
         }
 
+        /// <summary>按对齐格视图查询 patch（阶段 C 结构行没有 ExcelCellDiff，只能用真实侧 cell 建 key）。</summary>
+        public bool TryGetPatch(ExcelCellView view, out CellPatch patch)
+        {
+            patch = null;
+            if (session == null || !session.HasDisplayPatches || !view.IsValid)
+                return false;
+
+            CellKey key;
+            if (TryCreateKey(view.SrcCell, srcPath, srcSheet, out key) &&
+                session.TryGetPatch(key, out patch))
+                return true;
+
+            if (TryCreateKey(view.DstCell, dstPath, dstSheet, out key) &&
+                session.TryGetPatch(key, out patch))
+                return true;
+
+            return false;
+        }
+
+        /// <summary>按对齐格视图取合并后状态；无 patch 时返回原始视图状态。</summary>
+        public ExcelCellStatus GetEffectiveStatus(ExcelCellView view)
+        {
+            CellPatch patch;
+            return TryGetPatch(view, out patch) ? patch.Status : view.Status;
+        }
+
         /// <summary>合并后的显示状态；没有 patch 时保持原始 diff 状态。</summary>
         public ExcelCellStatus GetEffectiveStatus(ExcelCellDiff cellDiff)
         {

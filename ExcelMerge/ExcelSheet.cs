@@ -155,9 +155,29 @@ namespace ExcelMerge
             sheetDiff.SrcSheet = src;
             sheetDiff.DstSheet = dst;
             sheetDiff.ColumnStatusMap = columnStatusMap;
+            sheetDiff.SetColumnLayout(columnStatusMap);
             DiffCells(resultArray, sheetDiff, columnStatusMap, config);
 
             return sheetDiff;
+        }
+
+        /// <summary>
+        /// 取列平移前的原始行：对齐副本只改了 Cells，Index 与原始行一致。
+        /// 找不到时回退到传入行，保持手工构造/异常输入下的旧行为。
+        /// </summary>
+        private static ExcelRow ResolveOriginalRow(ExcelSheet sheet, ExcelRow alignedRow)
+        {
+            if (alignedRow == null)
+                return null;
+
+            if (sheet != null)
+            {
+                ExcelRow original;
+                if (sheet.Rows.TryGetValue(alignedRow.Index, out original))
+                    return original;
+            }
+
+            return alignedRow;
         }
 
         /// <summary>
@@ -180,7 +200,7 @@ namespace ExcelMerge
                 {
                     ExcelColumnStatus status;
                     if (columnStatusMap.TryGetValue(index, out status) && status == shiftStatus)
-                        shifted.Add(new ExcelCell(string.Empty, 0, 0, true));
+                        shifted.Add(ExcelCell.EmptySynthetic);
                     else
                         shifted.Add(row.Cells[sourceIndex++]);
                 }
@@ -297,7 +317,9 @@ namespace ExcelMerge
             DiffResult<ExcelRow> result, ExcelSheetDiff sheetDiff,
             Dictionary<int, ExcelColumnStatus> columnStatusMap, ExcelSheetDiffConfig config)
         {
-            var row = sheetDiff.CreateRow(result.Obj1, result.Obj2);
+            var row = sheetDiff.CreateRow(
+                ResolveOriginalRow(sheetDiff.SrcSheet, result.Obj1),
+                ResolveOriginalRow(sheetDiff.DstSheet, result.Obj2));
 
             var equalizedCells = EqualizeColumnCount(result.Obj1.Cells, result.Obj2.Cells, columnStatusMap);
             var columnIndex = 0;
@@ -314,7 +336,9 @@ namespace ExcelMerge
                     else if (columnStatusMap[columnIndex] == ExcelColumnStatus.Inserted)
                         status = ExcelCellStatus.Added;
 
-                    row.CreateCell(srcCell, dstCell, columnIndex, status);
+                    // O2 阶段 B：等值格不建 ExcelCellDiff；按需读取走 ExcelSheetDiff.GetCellView。
+                    if (status != ExcelCellStatus.None)
+                        row.CreateCell(srcCell, dstCell, columnIndex, status);
                 }
                 else if (srcCell != null && dstCell == null)
                 {
@@ -326,12 +350,7 @@ namespace ExcelMerge
                     srcCell = new ExcelCell(string.Empty, dstCell.OriginalColumnIndex, result.Obj1.OriginalRowIndex, true);
                     row.CreateCell(srcCell, dstCell, columnIndex, ExcelCellStatus.Added);
                 }
-                else
-                {
-                    srcCell = new ExcelCell(string.Empty, 0, 0, true);
-                    dstCell = new ExcelCell(string.Empty, 0, 0, true);
-                    row.CreateCell(srcCell, dstCell, columnIndex, ExcelCellStatus.None);
-                }
+                // 两侧都缺格：旧模型建的是 None 合成格，阶段 B 不再建（GetCellView 返回空值 None）。
 
                 columnIndex++;
             }
@@ -340,31 +359,19 @@ namespace ExcelMerge
         private static void DiffCellsCaseDeleted(
             DiffResult<ExcelRow> result, ExcelSheetDiff sheetDiff, Dictionary<int, ExcelColumnStatus> columnStatusMap)
         {
-            var row = sheetDiff.CreateRow(result.Obj1, null);
+            var row = sheetDiff.CreateRow(ResolveOriginalRow(sheetDiff.SrcSheet, result.Obj1), null);
 
-            var columnIndex = 0;
-            foreach (var cell1 in result.Obj1.Cells)
-            {
-                var cell2 = new ExcelCell(string.Empty, cell1.OriginalColumnIndex, result.Obj1.OriginalRowIndex, true);
-                row.CreateCell(cell1, cell2, columnIndex, ExcelCellStatus.Removed);
-
-                columnIndex++;
-            }
+            // O2 阶段 C：结构行不再逐格建 ExcelCellDiff，只记格数；按需读取走 GetCellView。
+            row.MarkStructuralRow(result.Obj1.Cells.Count);
         }
 
         private static void DiffCellsCaseInserted(
             DiffResult<ExcelRow> result, ExcelSheetDiff sheetDiff, Dictionary<int, ExcelColumnStatus> columnStatusMap)
         {
-            var row = sheetDiff.CreateRow(null, result.Obj2);
+            var row = sheetDiff.CreateRow(null, ResolveOriginalRow(sheetDiff.DstSheet, result.Obj2));
 
-            var columnIndex = 0;
-            foreach (var cell2 in result.Obj2.Cells)
-            {
-                var cell1 = new ExcelCell(string.Empty, cell2.OriginalColumnIndex, result.Obj2.OriginalRowIndex, true);
-                row.CreateCell(cell1, cell2, columnIndex, ExcelCellStatus.Added);
-
-                columnIndex++;
-            }
+            // O2 阶段 C：结构行不再逐格建 ExcelCellDiff，只记格数；按需读取走 GetCellView。
+            row.MarkStructuralRow(result.Obj2.Cells.Count);
         }
     }
 }
