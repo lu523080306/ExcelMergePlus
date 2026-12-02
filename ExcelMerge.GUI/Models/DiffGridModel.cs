@@ -86,7 +86,25 @@ namespace ExcelMerge.GUI.Models
             if (rowCount > 10000)
                 BuildDisplayWindow();
 
-            App.Instance.OnSettingUpdated += () => { InvalidateAll(); };
+            settingUpdatedHandler = InvalidateAll;
+            App.Instance.OnSettingUpdated += settingUpdatedHandler;
+        }
+
+        private readonly Action settingUpdatedHandler;
+        private bool detached;
+
+        /// <summary>
+        /// 取消对静态设置事件的订阅。模型被替换/视图卸载时必须调用，否则静态事件会
+        /// 一直持有模型及其 SheetDiff，切换 Sheet 时内存只涨不降。
+        /// </summary>
+        public void Detach()
+        {
+            if (detached)
+                return;
+
+            detached = true;
+            if (App.Instance != null && settingUpdatedHandler != null)
+                App.Instance.OnSettingUpdated -= settingUpdatedHandler;
         }
 
         /// <summary>大表显示窗口：保留前 100 行 + 每个差异行前后各 100 行，其余隐藏。</summary>
@@ -450,8 +468,33 @@ namespace ExcelMerge.GUI.Models
             if (rowDiff.IsAdded() || rowDiff.IsRemoved())
             {
                 var view = SheetDiff.GetCellView(rowDiff, column);
-                if (view.IsValid)
-                    return new ExcelCellDiff(column, rowDiff.Index, view.SrcCell, view.DstCell, view.Status);
+                if (!view.IsValid)
+                    return null;
+
+                // 空值格没有可同步的内容；只为结构行真实存在的非空值构造一次性 cell。
+                if (view.Status == ExcelCellStatus.Added)
+                {
+                    if (string.IsNullOrEmpty(view.DstText))
+                        return null;
+
+                    return new ExcelCellDiff(
+                        column, rowDiff.Index,
+                        ExcelCell.EmptySynthetic,
+                        new ExcelCell(view.DstText, view.DstOriginalColumn, view.DstOriginalRow),
+                        view.Status);
+                }
+
+                if (view.Status == ExcelCellStatus.Removed)
+                {
+                    if (string.IsNullOrEmpty(view.SrcText))
+                        return null;
+
+                    return new ExcelCellDiff(
+                        column, rowDiff.Index,
+                        new ExcelCell(view.SrcText, view.SrcOriginalColumn, view.SrcOriginalRow),
+                        ExcelCell.EmptySynthetic,
+                        view.Status);
+                }
             }
 
             return null;

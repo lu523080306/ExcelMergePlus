@@ -54,6 +54,12 @@ namespace ExcelMerge.GUI.Views
         {
             foreach (var grid in e.Container.ResolveAll<FastGridControl>())
             {
+                // 模型订阅了静态 App.OnSettingUpdated；切 Sheet/重新对比前必须解绑，
+                // 否则旧模型（含整份 SheetDiff）会一直被静态事件持有。
+                var model = grid.Model as DiffGridModel;
+                if (model != null)
+                    model.Detach();
+
                 grid.Model = null;
                 grid.ScrollIntoView(FastGridCellAddress.Empty);
                 grid.FirstVisibleColumnScrollIndex = 0;

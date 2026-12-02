@@ -134,8 +134,9 @@ namespace ExcelMerge
 
         private static List<ExcelRow> ReadValues(string path, string sheetName, SheetShape shape)
         {
-            var rowCells = new Dictionary<int, List<ExcelCell>>();
+            var rowCells = new Dictionary<int, List<string>>();
             var maxRow = shape.MaxRow;
+            var pool = new StringPool();
 
             using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             using (var reader = ExcelReaderFactory.CreateOpenXmlReader(fs))
@@ -175,18 +176,19 @@ namespace ExcelMerge
                         }
                     }
 
-                    var cells = new List<ExcelCell>(cellCount);
+                    // 值模型：只保存 string，空值保留 null，不再为每格创建 ExcelCell。
+                    var cells = new List<string>(cellCount);
                     for (var c = 0; c < cellCount; c++)
                     {
                         var value = c < reader.FieldCount ? reader.GetValue(c) : null;
-                        var text = ToText(value);
+                        var text = pool.Intern(ToText(value));
 
                         // NPOI 对“公式但无缓存值”的数值结果默认读成 0；ExcelDataReader 返回 null。
                         if (string.IsNullOrEmpty(text) &&
                             shape.UncachedFormulaCells.Contains(MakeCellKey(physicalRow, c)))
                             text = "0";
 
-                        cells.Add(new ExcelCell(text, c, physicalRow));
+                        cells.Add(string.IsNullOrEmpty(text) ? null : text);
                     }
 
                     rowCells[physicalRow] = cells;
@@ -196,11 +198,11 @@ namespace ExcelMerge
             var rows = new List<ExcelRow>();
             for (var r = 0; r <= maxRow; r++)
             {
-                List<ExcelCell> cells;
+                List<string> cells;
                 if (!rowCells.TryGetValue(r, out cells))
-                    cells = new List<ExcelCell>();
+                    cells = new List<string>();
 
-                rows.Add(new ExcelRow(r, r, cells));
+                rows.Add(ExcelRow.FromValues(r, r, cells));
             }
 
             return rows;

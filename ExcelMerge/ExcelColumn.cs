@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -6,32 +6,32 @@ namespace ExcelMerge
 {
     public class ExcelColumn : IEquatable<ExcelColumn>
     {
-        public List<ExcelCell> Cells { get; private set; }
+        /// <summary>按行顺序保存该列的值；null 表示该行该列为空或不存在。</summary>
+        public List<string> Values { get; private set; }
+
         public int HeaderIndex { get; set; }
 
         public ExcelColumn()
         {
-            Cells = new List<ExcelCell>();
+            Values = new List<string>();
         }
 
-        public ExcelColumn(IEnumerable<ExcelCell> cells)
+        public ExcelColumn(IEnumerable<string> values)
         {
-            Cells = cells.ToList();
+            Values = values.ToList();
         }
 
         public override bool Equals(object obj)
         {
-            var other = obj as ExcelColumn;
-
-            return Equals(other);
+            return Equals(obj as ExcelColumn);
         }
 
         public override int GetHashCode()
         {
             var hash = 7;
-            foreach (var cell in Cells)
+            foreach (var value in Values)
             {
-                hash = hash * 13 + cell.Value.GetHashCode();
+                hash = hash * 13 + (value == null ? 0 : value.GetHashCode());
             }
 
             return hash;
@@ -49,12 +49,14 @@ namespace ExcelMerge
             if (GetHashCode() != other.GetHashCode())
                 return false;
 
-            if (Cells.Count != other.Cells.Count)
+            if (Values.Count != other.Values.Count)
                 return false;
 
-            for (var i = 0; i < Cells.Count; i++)
+            for (var i = 0; i < Values.Count; i++)
             {
-                if (!string.Equals(Cells[i].Value, other.Cells[i].Value, StringComparison.Ordinal))
+                var left = Values[i] ?? string.Empty;
+                var right = other.Values[i] ?? string.Empty;
+                if (!string.Equals(left, right, StringComparison.Ordinal))
                     return false;
             }
 
@@ -63,7 +65,7 @@ namespace ExcelMerge
 
         public bool IsBlank()
         {
-            return Cells.All(c => string.IsNullOrEmpty(c.Value));
+            return Values.All(string.IsNullOrEmpty);
         }
     }
 
@@ -80,15 +82,15 @@ namespace ExcelMerge
 
         public bool Equals(ExcelColumn x, ExcelColumn y)
         {
-            var valueX = x.Cells.ElementAtOrDefault(x.HeaderIndex)?.Value ?? string.Empty;
-            var valueY = y.Cells.ElementAtOrDefault(y.HeaderIndex)?.Value ?? string.Empty;
+            var valueX = x.Values.ElementAtOrDefault(x.HeaderIndex) ?? string.Empty;
+            var valueY = y.Values.ElementAtOrDefault(y.HeaderIndex) ?? string.Empty;
 
             return ValueComparison.AreEqual(valueX, valueY, ignoreCase, ignoreWhitespace);
         }
 
         public int GetHashCode(ExcelColumn obj)
         {
-            var value = obj.Cells.ElementAtOrDefault(obj.HeaderIndex)?.Value ?? string.Empty;
+            var value = obj.Values.ElementAtOrDefault(obj.HeaderIndex) ?? string.Empty;
             return ValueComparison.GetHashCode(value, ignoreCase, ignoreWhitespace);
         }
     }

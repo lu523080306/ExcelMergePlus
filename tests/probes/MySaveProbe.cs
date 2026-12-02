@@ -19,10 +19,10 @@ internal static class MySaveProbe
         ExcelRow r;
         if (!sheet.Rows.TryGetValue(row, out r))
             return "<no-row>";
-        if (col >= r.Cells.Count)
+        if (col >= r.CellCount)
             return "<no-col>";
 
-        return r.Cells[col].Value;
+        return r.GetValue(col) ?? string.Empty;
     }
 
     private static string DstValue(ExcelSheetDiff diff, int row, int col)

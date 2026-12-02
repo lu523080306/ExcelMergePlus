@@ -189,19 +189,17 @@ internal static class DenseModelProbe
 
                     if (row.IsAdded())
                     {
-                        if (view.SrcCell == null || !view.SrcCell.IsSynthetic ||
-                            view.DstCell == null)
+                        if (!view.SrcSynthetic || !view.DstExists)
                         {
                             Console.WriteLine("  [FAIL] row=" + row.Index + " col=" + column +
-                                              " added row missing synthetic src / dst cell");
+                                              " added row missing synthetic src / dst slot");
                             mismatches++;
                         }
                     }
-                    else if (view.DstCell == null || !view.DstCell.IsSynthetic ||
-                             view.SrcCell == null)
+                    else if (!view.DstSynthetic || !view.SrcExists)
                     {
                         Console.WriteLine("  [FAIL] row=" + row.Index + " col=" + column +
-                                          " removed row missing synthetic dst / src cell");
+                                          " removed row missing synthetic dst / src slot");
                         mismatches++;
                     }
 
@@ -293,13 +291,21 @@ internal static class DenseModelProbe
                     mismatches++;
                 }
             }
-            else if (cellIndex < originalRow.Cells.Count)
+            else if (cellIndex < originalRow.CellCount)
             {
-                if (!ReferenceEquals(cell, originalRow.Cells[cellIndex]))
+                var originalValue = originalRow.GetValue(cellIndex) ?? string.Empty;
+                var cellValue = cell == null ? null : cell.Value;
+                if (cellValue != originalValue)
                 {
                     Console.WriteLine("  [FAIL] row=" + rowDiff.Index + " col=" + alignedColumn +
-                                      " should reference original cell index=" + cellIndex + " on " +
-                                      (srcSide ? "src" : "dst"));
+                                      " value mismatch original='" + originalValue +
+                                      "' diff='" + cellValue + "' on " + (srcSide ? "src" : "dst"));
+                    mismatches++;
+                }
+                else if (cell != null && cell.OriginalColumnIndex != originalRow.GetPhysicalColumn(cellIndex))
+                {
+                    Console.WriteLine("  [FAIL] row=" + rowDiff.Index + " col=" + alignedColumn +
+                                      " physical column mismatch on " + (srcSide ? "src" : "dst"));
                     mismatches++;
                 }
             }

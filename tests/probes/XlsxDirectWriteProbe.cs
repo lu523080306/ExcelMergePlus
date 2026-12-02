@@ -162,8 +162,8 @@ internal static class XlsxDirectWriteProbe
             bool usedStreaming;
             var sheetObj = ExcelWorkbook.CreateSheetStreaming(
                 path, "Sheet1", new ExcelSheetReadConfig(), out usedStreaming);
-            Check("流式重读 B1=456", sheetObj.Rows[0].Cells[1].Value == "456" ||
-                sheetObj.Rows[0].Cells[1].Value == "456", sheetObj.Rows[0].Cells[1].Value);
+            var b1 = sheetObj.Rows[0].GetValue(1);
+            Check("流式重读 B1=456", b1 == "456", b1 ?? "<null>");
         }
         finally
         {

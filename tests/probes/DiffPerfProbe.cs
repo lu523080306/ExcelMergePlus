@@ -36,8 +36,8 @@ internal static class DiffPerfProbe
             {
                 HashComputations++;
                 hash = 7;
-                foreach (var cell in row.Cells)
-                    hash = hash * 13 + (cell.Value ?? string.Empty).GetHashCode();
+                for (var c = 0; c < row.CellCount; c++)
+                    hash = hash * 13 + (row.GetValue(c) ?? string.Empty).GetHashCode();
 
                 cache[row] = hash;
             }
@@ -64,8 +64,8 @@ internal static class DiffPerfProbe
         private static int RowHash(ExcelRow row)
         {
             var hash = 7;
-            foreach (var cell in row.Cells)
-                hash = hash * 13 + (cell.Value ?? string.Empty).GetHashCode();
+            for (var c = 0; c < row.CellCount; c++)
+                hash = hash * 13 + (row.GetValue(c) ?? string.Empty).GetHashCode();
 
             return hash;
         }
@@ -97,15 +97,15 @@ internal static class DiffPerfProbe
         foreach (var row in src.Rows.Values)
         {
             var h = 7;
-            foreach (var cell in row.Cells)
-                h = h * 13 + (cell.Value ?? string.Empty).GetHashCode();
+            for (var c = 0; c < row.CellCount; c++)
+                h = h * 13 + (row.GetValue(c) ?? string.Empty).GetHashCode();
             once += h & 1;
         }
         foreach (var row in dst.Rows.Values)
         {
             var h = 7;
-            foreach (var cell in row.Cells)
-                h = h * 13 + (cell.Value ?? string.Empty).GetHashCode();
+            for (var c = 0; c < row.CellCount; c++)
+                h = h * 13 + (row.GetValue(c) ?? string.Empty).GetHashCode();
             once += h & 1;
         }
         sw.Stop();

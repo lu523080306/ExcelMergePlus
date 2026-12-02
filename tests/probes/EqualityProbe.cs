@@ -78,12 +78,12 @@ internal static class EqualityProbe
             !rowA.Equals(new ExcelRow(0, 0, new[] { Cell(valueA, 0, 0), Cell("x", 1, 0) })));
 
         Console.WriteLine("== ExcelColumn ==");
-        var colA = new ExcelColumn(new[] { Cell(valueA, 0, 0) });
-        var colB = new ExcelColumn(new[] { Cell(valueB, 0, 0) });
+        var colA = new ExcelColumn(new[] { valueA });
+        var colB = new ExcelColumn(new[] { valueB });
         Check("列哈希相同", colA.GetHashCode() == colB.GetHashCode());
         Check("内容不同 → 列不相等", !colA.Equals(colB));
         Check("内容相同 → 列相等",
-            colA.Equals(new ExcelColumn(new[] { Cell(valueA, 0, 0) })));
+            colA.Equals(new ExcelColumn(new[] { valueA })));
 
         Console.WriteLine("== 端到端：diff 必须识别碰撞值 ==");
         var srcSheet = BuildSheet(valueA);

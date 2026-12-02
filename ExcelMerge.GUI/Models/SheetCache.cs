@@ -26,7 +26,7 @@ namespace ExcelMerge.GUI.Models
         private readonly int capacity;
         private long clock;
 
-        public SheetCache(int capacity = 3)
+        public SheetCache(int capacity = 4)
         {
             if (capacity < 1)
                 throw new ArgumentOutOfRangeException("capacity");

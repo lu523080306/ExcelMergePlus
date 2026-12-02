@@ -65,11 +65,14 @@ namespace ExcelMerge
 
         public void TrimFirstBlankRows()
         {
+            if (!Rows.Values.TakeWhile(r => r.IsBlank()).Any())
+                return;
+
             var rows = new SortedDictionary<int, ExcelRow>();
             var index = 0;
             foreach (var row in Rows.SkipWhile(r => r.Value.IsBlank()))
             {
-                rows.Add(index, new ExcelRow(index, row.Value.OriginalRowIndex, row.Value.Cells));
+                rows.Add(index, row.Value.CloneWithIndex(index));
                 index++;
             }
 
@@ -78,20 +81,22 @@ namespace ExcelMerge
 
         public void TrimFirstBlankColumns()
         {
-            var columns = CreateColumns();
-            var indices = columns.Select((v, i) => new { v, i }).TakeWhile(c => c.v.IsBlank()).Select(c => c.i);
-
-            foreach (var i in indices)
-                RemoveColumn(i);
+            // 逐次移除第 0 列：用原始索引升序调用 RemoveColumn 会在第一次删除后错位。
+            var blankCount = CreateColumns().TakeWhile(c => c.IsBlank()).Count();
+            for (var i = 0; i < blankCount; i++)
+                RemoveColumn(0);
         }
 
         public void TrimLastBlankRows()
         {
+            if (!Rows.Values.Reverse().TakeWhile(r => r.IsBlank()).Any())
+                return;
+
             var rows = new SortedDictionary<int, ExcelRow>();
             var index = 0;
             foreach (var row in Rows.Reverse().SkipWhile(r => r.Value.IsBlank()).Reverse())
             {
-                rows.Add(index, new ExcelRow(index, row.Value.OriginalRowIndex, row.Value.Cells));
+                rows.Add(index, row.Value.CloneWithIndex(index));
                 index++;
             }
 
@@ -111,8 +116,8 @@ namespace ExcelMerge
         {
             foreach (var row in Rows)
             {
-                if (row.Value.Cells.Count > column)
-                    row.Value.Cells.RemoveAt(column);
+                if (row.Value.CellCount > column)
+                    row.Value.RemoveColumn(column);
             }
         }
 
@@ -181,7 +186,7 @@ namespace ExcelMerge
         }
 
         /// <summary>
-        /// 按列结构把行内的格子对齐到统一列序：需要补位的一侧插入合成空格。
+        /// 按列结构把行内值对齐到统一列序：结构列/行宽不足的列标记为“不存在”，空值仍是“存在但为空”。
         /// 返回新的 ExcelRow 副本，不修改传入的 Sheet。
         /// </summary>
         private static List<ExcelRow> ShiftRowsForColumnStructure(
@@ -190,22 +195,54 @@ namespace ExcelMerge
             ExcelColumnStatus shiftStatus)
         {
             var result = new List<ExcelRow>();
+            var alignedCount = columnStatusMap.Count;
 
             foreach (var row in rows)
             {
-                var shifted = new List<ExcelCell>(row.Cells.Count);
+                var shifted = new List<string>(alignedCount);
+                var slots = new bool[alignedCount];
                 var sourceIndex = 0;
 
-                for (var index = 0; sourceIndex < row.Cells.Count; index++)
+                for (var index = 0; index < alignedCount; index++)
                 {
                     ExcelColumnStatus status;
                     if (columnStatusMap.TryGetValue(index, out status) && status == shiftStatus)
-                        shifted.Add(ExcelCell.EmptySynthetic);
-                    else
-                        shifted.Add(row.Cells[sourceIndex++]);
+                    {
+                        shifted.Add(null);
+                        slots[index] = false;
+                        continue;
+                    }
+
+                    var hasSlot = sourceIndex < row.CellCount;
+                    shifted.Add(hasSlot ? row.GetValue(sourceIndex) : null);
+                    slots[index] = hasSlot;
+                    sourceIndex++;
                 }
 
-                result.Add(ExcelRow.FromOwnedCells(row.Index, row.OriginalRowIndex, shifted));
+                // 对齐副本同样裁掉尾部不存在的列：旧模型的对齐列表长度就是“最后一个存在的列 + 1”，
+                // 保留尾部 false 槽位只会让行比较按对齐宽度全量扫描。
+                var last = slots.Length - 1;
+                while (last >= 0 && !slots[last])
+                    last--;
+
+                if (last < slots.Length - 1)
+                {
+                    shifted.RemoveRange(last + 1, slots.Length - last - 1);
+                    Array.Resize(ref slots, last + 1);
+                }
+
+                var hasMissingSlot = false;
+                for (var i = 0; i < slots.Length; i++)
+                {
+                    if (!slots[i])
+                    {
+                        hasMissingSlot = true;
+                        break;
+                    }
+                }
+
+                result.Add(ExcelRow.FromAlignedValues(
+                    row.Index, row.OriginalRowIndex, shifted, hasMissingSlot ? slots : null));
             }
 
             return result;
@@ -254,18 +291,18 @@ namespace ExcelMerge
             if (!Rows.Any())
                 return Enumerable.Empty<ExcelColumn>();
 
-            var columnCount = Rows.Max(r => r.Value.Cells.Count);
+            var columnCount = Rows.Max(r => r.Value.CellCount);
             var columns = new ExcelColumn[columnCount];
             foreach (var row in Rows)
             {
-                var columnIndex = 0;
-                foreach (var cell in row.Value.Cells)
+                // 行比最大列数短时补 null，保证列内下标与行号一致（HeaderIndex 依赖该口径）。
+                for (var columnIndex = 0; columnIndex < columnCount; columnIndex++)
                 {
                     if (columns[columnIndex] == null)
                         columns[columnIndex] = new ExcelColumn();
 
-                    columns[columnIndex].Cells.Add(cell);
-                    columnIndex++;
+                    columns[columnIndex].Values.Add(
+                        row.Value.HasSlot(columnIndex) ? row.Value.GetValue(columnIndex) : null);
                 }
             }
 
@@ -296,64 +333,103 @@ namespace ExcelMerge
             }
         }
 
-        private static IEnumerable<Tuple<ExcelCell, ExcelCell>> EqualizeColumnCount(
-            IEnumerable<ExcelCell> srcCells, IEnumerable<ExcelCell> dstCells, Dictionary<int, ExcelColumnStatus> columnStausMap)
-        {
-            var srcQueue = new Queue<ExcelCell>(srcCells);
-            var dstQueue = new Queue<ExcelCell>(dstCells);
-            foreach (var status in columnStausMap)
-            {
-                ExcelCell src = null;
-                ExcelCell dst = null;
-
-                if (srcQueue.Any()) src = srcQueue.Dequeue();
-                if (dstQueue.Any()) dst = dstQueue.Dequeue();
-
-                yield return Tuple.Create(src, dst);
-            }
-        }
-
         private static void DiffCellsCaseEqual(
             DiffResult<ExcelRow> result, ExcelSheetDiff sheetDiff,
             Dictionary<int, ExcelColumnStatus> columnStatusMap, ExcelSheetDiffConfig config)
         {
-            var row = sheetDiff.CreateRow(
-                ResolveOriginalRow(sheetDiff.SrcSheet, result.Obj1),
-                ResolveOriginalRow(sheetDiff.DstSheet, result.Obj2));
+            var srcOriginal = ResolveOriginalRow(sheetDiff.SrcSheet, result.Obj1);
+            var dstOriginal = ResolveOriginalRow(sheetDiff.DstSheet, result.Obj2);
+            var row = sheetDiff.CreateRow(srcOriginal, dstOriginal);
 
-            var equalizedCells = EqualizeColumnCount(result.Obj1.Cells, result.Obj2.Cells, columnStatusMap);
-            var columnIndex = 0;
-            foreach (var pair in equalizedCells)
+            for (var columnIndex = 0; columnIndex < columnStatusMap.Count; columnIndex++)
             {
-                var srcCell = pair.Item1;
-                var dstCell = pair.Item2;
+                var srcHasSlot = result.Obj1.HasSlot(columnIndex);
+                var dstHasSlot = result.Obj2.HasSlot(columnIndex);
+                if (!srcHasSlot && !dstHasSlot)
+                    continue;
 
-                if (srcCell != null && dstCell != null)
-                {
-                    var status = ValueComparison.AreEqual(srcCell.Value, dstCell.Value, config.IgnoreCase, config.IgnoreWhitespace) ? ExcelCellStatus.None : ExcelCellStatus.Modified;
-                    if (columnStatusMap[columnIndex] == ExcelColumnStatus.Deleted)
-                        status = ExcelCellStatus.Removed;
-                    else if (columnStatusMap[columnIndex] == ExcelColumnStatus.Inserted)
-                        status = ExcelCellStatus.Added;
+                var srcValue = srcHasSlot ? result.Obj1.GetValue(columnIndex) : null;
+                var dstValue = dstHasSlot ? result.Obj2.GetValue(columnIndex) : null;
 
-                    // O2 阶段 B：等值格不建 ExcelCellDiff；按需读取走 ExcelSheetDiff.GetCellView。
-                    if (status != ExcelCellStatus.None)
-                        row.CreateCell(srcCell, dstCell, columnIndex, status);
-                }
-                else if (srcCell != null && dstCell == null)
+                ExcelCellStatus status;
+                if (srcHasSlot && dstHasSlot)
                 {
-                    dstCell = new ExcelCell(string.Empty, srcCell.OriginalColumnIndex, result.Obj2.OriginalRowIndex, true);
-                    row.CreateCell(srcCell, dstCell, columnIndex, ExcelCellStatus.Removed);
+                    status = ValueComparison.AreEqual(
+                        srcValue ?? string.Empty,
+                        dstValue ?? string.Empty,
+                        config.IgnoreCase,
+                        config.IgnoreWhitespace)
+                        ? ExcelCellStatus.None
+                        : ExcelCellStatus.Modified;
                 }
-                else if (srcCell == null && dstCell != null)
+                else if (srcHasSlot)
                 {
-                    srcCell = new ExcelCell(string.Empty, dstCell.OriginalColumnIndex, result.Obj1.OriginalRowIndex, true);
-                    row.CreateCell(srcCell, dstCell, columnIndex, ExcelCellStatus.Added);
+                    // 目标行没有这一列：与旧模型“源侧有空格、目标侧缺格”的口径一致，记为 Removed。
+                    status = ExcelCellStatus.Removed;
                 }
-                // 两侧都缺格：旧模型建的是 None 合成格，阶段 B 不再建（GetCellView 返回空值 None）。
+                else
+                {
+                    status = ExcelCellStatus.Added;
+                }
 
-                columnIndex++;
+                ExcelColumnStatus columnStatus;
+                var hasColumnStatus = columnStatusMap.TryGetValue(columnIndex, out columnStatus);
+                if (hasColumnStatus && columnStatus == ExcelColumnStatus.Deleted)
+                    status = ExcelCellStatus.Removed;
+                else if (hasColumnStatus && columnStatus == ExcelColumnStatus.Inserted)
+                    status = ExcelCellStatus.Added;
+
+                // 结构列的空值格没有可同步的内容；不建 diff，避免把空值写到不相关的列。
+                if (status == ExcelCellStatus.Added &&
+                    hasColumnStatus && columnStatus == ExcelColumnStatus.Inserted && dstValue == null)
+                    continue;
+                if (status == ExcelCellStatus.Removed &&
+                    hasColumnStatus && columnStatus == ExcelColumnStatus.Deleted && srcValue == null)
+                    continue;
+
+                // O2 阶段 B：等值格不建 ExcelCellDiff；按需读取走 ExcelSheetDiff.GetCellView。
+                if (status == ExcelCellStatus.None)
+                    continue;
+
+                // 值模型：只有差异格才创建 ExcelCell（稀疏），等值行/等值格不产生对象。
+                var srcColumn = srcHasSlot
+                    ? GetPhysicalColumn(srcOriginal, sheetDiff.SrcCellIndexByAlignedColumn, columnIndex)
+                    : -1;
+                var dstColumn = dstHasSlot
+                    ? GetPhysicalColumn(dstOriginal, sheetDiff.DstCellIndexByAlignedColumn, columnIndex)
+                    : -1;
+
+                var srcCell = srcHasSlot
+                    ? new ExcelCell(srcValue ?? string.Empty, srcColumn,
+                        srcOriginal != null ? srcOriginal.OriginalRowIndex : result.Obj1.OriginalRowIndex)
+                    : new ExcelCell(string.Empty,
+                        dstColumn >= 0 ? dstColumn : columnIndex,
+                        result.Obj1 != null ? result.Obj1.OriginalRowIndex : 0,
+                        true);
+
+                var dstCell = dstHasSlot
+                    ? new ExcelCell(dstValue ?? string.Empty, dstColumn,
+                        dstOriginal != null ? dstOriginal.OriginalRowIndex : result.Obj2.OriginalRowIndex)
+                    : new ExcelCell(string.Empty,
+                        srcColumn >= 0 ? srcColumn : columnIndex,
+                        result.Obj2 != null ? result.Obj2.OriginalRowIndex : 0,
+                        true);
+
+                row.CreateCell(srcCell, dstCell, columnIndex, status);
             }
+        }
+
+        /// <summary>对齐列 → 该侧原始行的物理列；映射缺失时退回对齐列号。</summary>
+        private static int GetPhysicalColumn(ExcelRow originalRow, int[] cellIndexMap, int alignedColumn)
+        {
+            var cellIndex = cellIndexMap != null && alignedColumn < cellIndexMap.Length
+                ? cellIndexMap[alignedColumn]
+                : alignedColumn;
+
+            if (cellIndex < 0)
+                return alignedColumn;
+
+            return originalRow != null ? originalRow.GetPhysicalColumn(cellIndex) : cellIndex;
         }
 
         private static void DiffCellsCaseDeleted(
@@ -362,7 +438,7 @@ namespace ExcelMerge
             var row = sheetDiff.CreateRow(ResolveOriginalRow(sheetDiff.SrcSheet, result.Obj1), null);
 
             // O2 阶段 C：结构行不再逐格建 ExcelCellDiff，只记格数；按需读取走 GetCellView。
-            row.MarkStructuralRow(result.Obj1.Cells.Count);
+            row.MarkStructuralRow(result.Obj1.CellCount);
         }
 
         private static void DiffCellsCaseInserted(
@@ -371,7 +447,7 @@ namespace ExcelMerge
             var row = sheetDiff.CreateRow(null, ResolveOriginalRow(sheetDiff.DstSheet, result.Obj2));
 
             // O2 阶段 C：结构行不再逐格建 ExcelCellDiff，只记格数；按需读取走 GetCellView。
-            row.MarkStructuralRow(result.Obj2.Cells.Count);
+            row.MarkStructuralRow(result.Obj2.CellCount);
         }
     }
 }

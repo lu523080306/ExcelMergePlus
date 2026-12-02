@@ -799,10 +799,12 @@ namespace ExcelMerge
                     continue;
 
                 var sourceIndex = sourceMap[alignedColumn];
-                if (sourceIndex < 0 || sourceIndex >= sourceRow.Cells.Count)
+                if (sourceIndex < 0 || sourceIndex >= sourceRow.CellCount)
                     continue;
 
-                values[col] = sourceRow.Cells[sourceIndex].Value;
+                var sourceValue = sourceRow.GetValue(sourceIndex);
+                if (!string.IsNullOrEmpty(sourceValue))
+                    values[col] = sourceValue;
             }
 
             return values;
@@ -861,10 +863,11 @@ namespace ExcelMerge
                         continue;
 
                     var index = sourceMap[c];
-                    if (index < 0 || index >= sourceRow.Cells.Count)
+                    if (index < 0 || index >= sourceRow.CellCount)
                         continue;
 
-                    if (!string.IsNullOrEmpty(sourceRow.Cells[index].Value))
+                    var sourceValue = sourceRow.GetValue(index);
+                    if (!string.IsNullOrEmpty(sourceValue))
                         needed.Add(c);
                 }
             }
@@ -923,10 +926,12 @@ namespace ExcelMerge
                     for (var c = 0; c < columnCount; c++)
                     {
                         var index = targetMap[c];
-                        if (index < 0 || index >= targetRow.Cells.Count)
+                        if (index < 0 || index >= targetRow.CellCount)
                             continue;
 
-                        return targetRow.Cells[index].OriginalColumnIndex -
+                        var physicalColumn = targetRow.GetPhysicalColumn(index);
+
+                        return physicalColumn -
                                (c - (srcToDst ? delBefore[c] : insBefore[c]));
                     }
                 }
