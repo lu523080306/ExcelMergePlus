@@ -28,12 +28,12 @@ internal static class MySaveProbe
     private static string DstValue(ExcelSheetDiff diff, int row, int col)
         {
             ExcelRowDiff rowDiff;
-            ExcelCellDiff cellDiff;
-            if (!diff.Rows.TryGetValue(row, out rowDiff) ||
-                !rowDiff.Cells.TryGetValue(col, out cellDiff))
+            if (!diff.Rows.TryGetValue(row, out rowDiff))
                 return null;
 
-            return cellDiff.DstCell.Value;
+            // 阶段 C：结构行不再存格，统一走按需视图读取。
+            var view = diff.GetCellView(rowDiff, col);
+            return view.IsValid ? view.DstValue : null;
         }
 
         private static void Main(string[] args)

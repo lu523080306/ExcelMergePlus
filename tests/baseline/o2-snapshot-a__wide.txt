@@ -1,0 +1,38 @@
+# O2 dense diff snapshot (all aligned cells, including None)
+src=a.csv
+dst=wide.csv
+sheet=a.csv
+dstSheet=wide.csv
+alignedColumns=5
+diffRows=5
+R 0 0 0 modified
+C 0 0 None
+C 0 1 None
+C 0 2 None
+C 0 3 None
+C 0 4 Added
+R 1 1 1 modified
+C 1 0 None
+C 1 1 None
+C 1 2 None
+C 1 3 None
+C 1 4 Added
+R 2 2 2 modified
+C 2 0 None
+C 2 1 None
+C 2 2 None
+C 2 3 None
+C 2 4 Added
+R 3 3 3 modified
+C 3 0 None
+C 3 1 None
+C 3 2 None
+C 3 3 None
+C 3 4 Added
+R 4 4 4 modified
+C 4 0 None
+C 4 1 None
+C 4 2 None
+C 4 3 None
+C 4 4 Added
+summary mod=0 add=5 rem=0 addRow=0 remRow=0
