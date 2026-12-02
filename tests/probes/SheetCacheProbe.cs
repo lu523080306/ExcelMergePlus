@@ -62,6 +62,56 @@ internal static class SheetCacheProbe
         cache.Clear();
         Check("Clear 后为空", cache.Count == 0, "count=" + cache.Count);
 
+        // 一次对比占 2 条（源 + 目标）：容量 4 才能完整保留“当前对 + 上一对”。
+        var pairCache = new SheetCache(4);
+        pairCache.Put(@"C:\x\a.xlsx", "S1", cfg, t1, sheetA);
+        pairCache.Put(@"C:\x\b.xlsx", "S1", cfg, t1, sheetB);
+        pairCache.Put(@"C:\x\c.xlsx", "S1", cfg, t1, sheetC);
+        pairCache.Put(@"C:\x\d.xlsx", "S1", cfg, t1, sheetA);
+
+        Check("容量 4：上一对两侧都命中",
+            pairCache.TryGet(@"C:\x\a.xlsx", "S1", cfg, t1, out hit) &&
+            pairCache.TryGet(@"C:\x\b.xlsx", "S1", cfg, t1, out hit));
+        Check("容量 4：当前对两侧都命中",
+            pairCache.TryGet(@"C:\x\c.xlsx", "S1", cfg, t1, out hit) &&
+            pairCache.TryGet(@"C:\x\d.xlsx", "S1", cfg, t1, out hit));
+
+        // 容量 3 时第二对写入会挤掉第一对的一条，切回时必然重读一侧。
+        var thrashCache = new SheetCache(3);
+        thrashCache.Put(@"C:\x\a.xlsx", "S1", cfg, t1, sheetA);
+        thrashCache.Put(@"C:\x\b.xlsx", "S1", cfg, t1, sheetB);
+        thrashCache.Put(@"C:\x\c.xlsx", "S1", cfg, t1, sheetC);
+        thrashCache.Put(@"C:\x\d.xlsx", "S1", cfg, t1, sheetA);
+        Check("容量 3：第一对至少一侧被淘汰",
+            !thrashCache.TryGet(@"C:\x\a.xlsx", "S1", cfg, t1, out hit) ||
+            !thrashCache.TryGet(@"C:\x\b.xlsx", "S1", cfg, t1, out hit));
+
+        // SheetDiffCache：切回上一个 Sheet 时复用已算好的 diff，不再弹“正在比较”。
+        var diffCache = new SheetDiffCache(2);
+        var readConfig = new ExcelSheetReadConfig();
+        var diffConfig = new ExcelSheetDiffConfig { SrcHeaderIndex = 0, DstHeaderIndex = 0 };
+        var diffKey = SheetDiffCache.CreateConfigKey(readConfig, diffConfig);
+        var diffA = new ExcelSheetDiff();
+        var diffB = new ExcelSheetDiff();
+        var diffC = new ExcelSheetDiff();
+
+        diffCache.Put("a", "S", "b", "S", diffKey, t1, t1, diffA);
+        ExcelSheetDiff cachedDiff;
+        Check("diff 缓存：相同对/配置/时间命中",
+            diffCache.TryGet("a", "S", "b", "S", diffKey, t1, t1, out cachedDiff) &&
+            ReferenceEquals(cachedDiff, diffA));
+
+        var diffConfig2 = new ExcelSheetDiffConfig { SrcHeaderIndex = 0, DstHeaderIndex = 0, IgnoreCase = true };
+        var diffKey2 = SheetDiffCache.CreateConfigKey(readConfig, diffConfig2);
+        Check("diff 缓存：比较配置变化不命中",
+            !diffCache.TryGet("a", "S", "b", "S", diffKey2, t1, t1, out cachedDiff));
+
+        diffCache.Put("c", "S", "d", "S", diffKey, t2, t2, diffB);
+        diffCache.Put("e", "S", "f", "S", diffKey, t2, t2, diffC);
+        Check("diff 缓存：容量 2 淘汰最旧对",
+            !diffCache.TryGet("a", "S", "b", "S", diffKey, t1, t1, out cachedDiff) &&
+            diffCache.TryGet("e", "S", "f", "S", diffKey, t2, t2, out cachedDiff));
+
         Console.WriteLine(fails == 0 ? "ALL PASS" : "FAILS=" + fails);
         Environment.Exit(fails == 0 ? 0 : 1);
     }

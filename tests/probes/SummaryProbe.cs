@@ -32,7 +32,7 @@ internal static class SummaryProbe
         {
             var dst = new ExcelRow(index, index, new[] { new ExcelCell("add" + i, 0, index) });
             var row = diff.CreateRow(null, dst);
-            row.CreateCell(SyntheticCell(0, index), dst.Cells[0], 0, ExcelCellStatus.Added);
+            row.CreateCell(SyntheticCell(0, index), new ExcelCell(dst.GetValue(0), 0, index), 0, ExcelCellStatus.Added);
             index++;
         }
 
@@ -42,7 +42,7 @@ internal static class SummaryProbe
             var src = new ExcelRow(index, index, new[] { new ExcelCell("old" + i, 0, index) });
             var dst = new ExcelRow(index, index, new[] { new ExcelCell("new" + i, 0, index) });
             var row = diff.CreateRow(src, dst);
-            row.CreateCell(src.Cells[0], dst.Cells[0], 0, ExcelCellStatus.Modified);
+            row.CreateCell(new ExcelCell(src.GetValue(0), 0, index), new ExcelCell(dst.GetValue(0), 0, index), 0, ExcelCellStatus.Modified);
             index++;
         }
 
@@ -55,8 +55,8 @@ internal static class SummaryProbe
                 new ExcelCell("newcol", 1, index),
             });
             var row = diff.CreateRow(src, dst);
-            row.CreateCell(src.Cells[0], dst.Cells[0], 0, ExcelCellStatus.None);
-            row.CreateCell(SyntheticCell(1, index), dst.Cells[1], 1, ExcelCellStatus.Added);
+            row.CreateCell(new ExcelCell(src.GetValue(0), 0, index), new ExcelCell(dst.GetValue(0), 0, index), 0, ExcelCellStatus.None);
+            row.CreateCell(SyntheticCell(1, index), new ExcelCell(dst.GetValue(1), 1, index), 1, ExcelCellStatus.Added);
             index++;
         }
 

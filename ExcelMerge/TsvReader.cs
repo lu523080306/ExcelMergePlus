@@ -10,15 +10,19 @@ namespace ExcelMerge
         {
             using (var sr = new StreamReader(path, Encoding.UTF8))
             {
+                var pool = new StringPool();
                 var rowIndex = 0;
                 while (!sr.EndOfStream)
                 {
-                    var columnIndex = 0;
-                    var cells = new List<ExcelCell>();
-                    foreach (var c in sr.ReadLine().Split('\t'))
-                        cells.Add(new ExcelCell(c, columnIndex++, rowIndex));
+                    var fields = sr.ReadLine().Split('\t');
+                    var cells = new List<string>(fields.Length);
+                    foreach (var field in fields)
+                    {
+                        var value = pool.Intern(field);
+                        cells.Add(string.IsNullOrEmpty(value) ? null : value);
+                    }
 
-                    yield return new ExcelRow(rowIndex, rowIndex, cells);
+                    yield return ExcelRow.FromValues(rowIndex, rowIndex, cells);
                     rowIndex++;
                 }
             }

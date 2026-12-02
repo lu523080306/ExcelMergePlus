@@ -7,6 +7,7 @@ namespace ExcelMerge
     {
         internal static IEnumerable<ExcelRow> Read(ISheet sheet)
         {
+            var pool = new StringPool();
             var actualRowIndex = 0;
             for (int rowIndex = 0; rowIndex <= sheet.LastRowNum; rowIndex++)
             {
@@ -16,20 +17,21 @@ namespace ExcelMerge
                     // 中间的空行（null 行）也必须保留：否则模型行号被压缩，
                     // 后面的数据会顶到空行位置，与 Excel 行号及另一侧 diff 行整体错位。
                     // 物理行号仍记在 OriginalRowIndex，写回时用它定位。
-                    yield return new ExcelRow(actualRowIndex++, rowIndex, new List<ExcelCell>());
+                    yield return ExcelRow.FromValues(actualRowIndex++, rowIndex, new List<string>());
                     continue;
                 }
 
-                var cells = new List<ExcelCell>();
+                // 值模型：只保存 string，空值保留 null，不再为每格创建 ExcelCell。
+                var cells = new List<string>(row.LastCellNum);
                 for (int columnIndex = 0; columnIndex < row.LastCellNum; columnIndex++)
                 {
                     var cell = row.GetCell(columnIndex);
-                    var stringValue = ExcelUtility.GetCellStringValue(cell);
+                    var stringValue = pool.Intern(ExcelUtility.GetCellStringValue(cell));
 
-                    cells.Add(new ExcelCell(stringValue, columnIndex, rowIndex));
+                    cells.Add(string.IsNullOrEmpty(stringValue) ? null : stringValue);
                 }
 
-                yield return new ExcelRow(actualRowIndex++, rowIndex, cells);
+                yield return ExcelRow.FromValues(actualRowIndex++, rowIndex, cells);
             }
         }
     }

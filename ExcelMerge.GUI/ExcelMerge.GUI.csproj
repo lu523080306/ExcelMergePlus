@@ -176,6 +176,7 @@
     <Compile Include="Models\MergeTargetPolicy.cs" />
     <Compile Include="Models\SaveBackupSet.cs" />
     <Compile Include="Models\SheetCache.cs" />
+    <Compile Include="Models\SheetDiffCache.cs" />
     <Compile Include="Models\DiffType.cs" />
     <Compile Include="Settings\ApplicationSetting.cs" />
     <Compile Include="Settings\EMEnvironmentValue.cs" />

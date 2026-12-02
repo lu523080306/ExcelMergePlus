@@ -49,7 +49,10 @@ namespace ExcelMerge.GUI.Views
 
         // O1：同一对文件反复切换 Sheet 时复用已解析的 Sheet（diff 不再原地改写，
         // 因此缓存对象可以安全复用）。
-        private readonly SheetCache sheetCache = new SheetCache(3);
+        // 一次对比占 2 条缓存（源 + 目标）。容量 4 = 当前 Sheet 对 + 上一对完整缓存；
+        // 容量 3 只能留住上一对的一半，切回时仍会重读一侧，表现像“没有缓存”。
+        private readonly SheetCache sheetCache = new SheetCache(4);
+        private readonly SheetDiffCache sheetDiffCache = new SheetDiffCache(2);
 
         /// <summary>是否还有未保存的暂存合并（窗口关闭/重新对比前检查）。</summary>
         public bool HasPendingMergeChanges
@@ -66,7 +69,7 @@ namespace ExcelMerge.GUI.Views
             SrcDataGrid.ColumnHeaderClick += (s, e) => SetPendingColumn(SrcDataGrid, e.Column);
             DstDataGrid.ColumnHeaderClick += (s, e) => SetPendingColumn(DstDataGrid, e.Column);
 
-            App.Instance.OnSettingUpdated += OnApplicationSettingUpdated;
+            Unloaded += UserControl_Unloaded;
 
             SearchTextCombobox.ItemsSource = App.Instance.Setting.SearchHistory.ToList();
 
@@ -116,6 +119,10 @@ namespace ExcelMerge.GUI.Views
 
         private void UserControl_Loaded(object sender, RoutedEventArgs e)
         {
+            // Loaded 可能在标签页切换后重复触发：先减再加，保证只订阅一次。
+            App.Instance.OnSettingUpdated -= OnApplicationSettingUpdated;
+            App.Instance.OnSettingUpdated += OnApplicationSettingUpdated;
+
             var args = new DiffViewEventArgs<FastGridControl>(null, container, TargetType.First);
             DataGridEventDispatcher.Instance.DispatchParentLoadEvent(args);
 
@@ -123,6 +130,24 @@ namespace ExcelMerge.GUI.Views
 
             // In order to enable Ctrl + F immediately after startup.
             ToolExpander.IsExpanded = false;
+        }
+
+        private void UserControl_Unloaded(object sender, RoutedEventArgs e)
+        {
+            App.Instance.OnSettingUpdated -= OnApplicationSettingUpdated;
+
+            // 视图卸载时释放模型对静态设置事件的引用；旧模型及其 SheetDiff 才能被 GC。
+            DetachGridModel(SrcDataGrid);
+            DetachGridModel(DstDataGrid);
+            SrcDataGrid.Model = null;
+            DstDataGrid.Model = null;
+        }
+
+        private static void DetachGridModel(FastGridControl grid)
+        {
+            var model = grid == null ? null : grid.Model as DiffGridModel;
+            if (model != null)
+                model.Detach();
         }
 
         private ExcelSheetDiffConfig CreateDiffConfig(FileSetting srcFileSetting, FileSetting dstFileSetting, bool isStartup)
@@ -1988,9 +2013,9 @@ namespace ExcelMerge.GUI.Views
                 if (!view.IsValid)
                     continue;
 
-                if (HasCellValue(view.SrcCell))
+                if (HasCellValue(view.SrcText))
                     srcHasValue = true;
-                if (HasCellValue(view.DstCell))
+                if (HasCellValue(view.DstText))
                     dstHasValue = true;
 
                 if (srcHasValue && dstHasValue)
@@ -2000,9 +2025,9 @@ namespace ExcelMerge.GUI.Views
             return srcHasValue != dstHasValue;
         }
 
-        private static bool HasCellValue(ExcelCell cell)
+        private static bool HasCellValue(string value)
         {
-            return cell != null && !cell.IsSynthetic && !string.IsNullOrEmpty(cell.Value);
+            return !string.IsNullOrEmpty(value);
         }
 
         /// <summary>
@@ -2297,6 +2322,7 @@ namespace ExcelMerge.GUI.Views
         private void InvalidateSheetCache()
         {
             sheetCache.Clear();
+            sheetDiffCache.Clear();
         }
 
         /// <summary>把已解析的单个 Sheet 包成只含该 Sheet 的工作簿。</summary>
@@ -2475,28 +2501,6 @@ namespace ExcelMerge.GUI.Views
                 var srcSheetName = srcNames[srcIndex];
                 var dstSheetName = dstNames[dstIndex];
 
-                Tuple<ExcelWorkbook, ExcelWorkbook> workbooks;
-                try
-                {
-                    workbooks = ReadWorkbooks(srcSheetName, dstSheetName);
-                }
-                catch (OperationCanceledException)
-                {
-                    // 用户选择取消（文件被占用/读取失败）：留在当前界面，等用户处理后再对比
-                    return;
-                }
-
-                ExcelSheet srcSheet;
-                ExcelSheet dstSheet;
-                if (!workbooks.Item1.Sheets.TryGetValue(srcSheetName, out srcSheet) ||
-                    !workbooks.Item2.Sheets.TryGetValue(dstSheetName, out dstSheet))
-                    return;
-
-                if (srcSheet.Rows.Count > 10000 || dstSheet.Rows.Count > 10000)
-                    MessageBox.Show(Properties.Resources.Msg_WarnSize);
-
-                // 大表 Diff 可能持续数秒；放到模态进度窗的后台线程执行，避免提示框关闭后
-                // UI 线程被同步对比卡住。小表保持原地执行，避免进度窗一闪而过。
                 var compareConfig = new ExcelSheetDiffConfig
                 {
                     SrcHeaderIndex = diffConfig.SrcHeaderIndex,
@@ -2504,19 +2508,65 @@ namespace ExcelMerge.GUI.Views
                     IgnoreCase = diffConfig.IgnoreCase,
                     IgnoreWhitespace = diffConfig.IgnoreWhitespace,
                 };
-                if (srcSheet.Rows.Count > 10000 || dstSheet.Rows.Count > 10000)
+
+                // 切回上一个 Sheet 时直接复用已算好的 diff：不读文件、不重新比较、不弹进度窗。
+                var srcPath = SrcPathTextBox.Text;
+                var dstPath = DstPathTextBox.Text;
+                var srcWriteTime = TryGetWriteTimeUtc(srcPath);
+                var dstWriteTime = TryGetWriteTimeUtc(dstPath);
+                var diffConfigKey = SheetDiffCache.CreateConfigKey(CreateReadConfig(), compareConfig);
+
+                ExcelSheetDiff cachedDiff;
+                if (srcWriteTime.HasValue && dstWriteTime.HasValue &&
+                    sheetDiffCache.TryGet(srcPath, srcSheetName, dstPath, dstSheetName,
+                        diffConfigKey, srcWriteTime.Value, dstWriteTime.Value, out cachedDiff))
                 {
-                    ExcelSheetDiff computedDiff = null;
-                    ProgressWindow.DoWorkWithModal(progress =>
-                    {
-                        progress.Report(Properties.Resources.Msg_ComparingFiles);
-                        computedDiff = ExcelSheet.Diff(srcSheet, dstSheet, compareConfig);
-                    });
-                    diff = computedDiff;
+                    diff = cachedDiff;
                 }
                 else
                 {
-                    diff = ExcelSheet.Diff(srcSheet, dstSheet, compareConfig);
+                    Tuple<ExcelWorkbook, ExcelWorkbook> workbooks;
+                    try
+                    {
+                        workbooks = ReadWorkbooks(srcSheetName, dstSheetName);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        // 用户选择取消（文件被占用/读取失败）：留在当前界面，等用户处理后再对比
+                        return;
+                    }
+
+                    ExcelSheet srcSheet;
+                    ExcelSheet dstSheet;
+                    if (!workbooks.Item1.Sheets.TryGetValue(srcSheetName, out srcSheet) ||
+                        !workbooks.Item2.Sheets.TryGetValue(dstSheetName, out dstSheet))
+                        return;
+
+                    if (srcSheet.Rows.Count > 10000 || dstSheet.Rows.Count > 10000)
+                        MessageBox.Show(Properties.Resources.Msg_WarnSize);
+
+                    // 大表 Diff 可能持续数秒；放到模态进度窗的后台线程执行，避免提示框关闭后
+                    // UI 线程被同步对比卡住。小表保持原地执行，避免进度窗一闪而过。
+                    if (srcSheet.Rows.Count > 10000 || dstSheet.Rows.Count > 10000)
+                    {
+                        ExcelSheetDiff computedDiff = null;
+                        ProgressWindow.DoWorkWithModal(progress =>
+                        {
+                            progress.Report(Properties.Resources.Msg_ComparingFiles);
+                            computedDiff = ExcelSheet.Diff(srcSheet, dstSheet, compareConfig);
+                        });
+                        diff = computedDiff;
+                    }
+                    else
+                    {
+                        diff = ExcelSheet.Diff(srcSheet, dstSheet, compareConfig);
+                    }
+
+                    if (diff != null && srcWriteTime.HasValue && dstWriteTime.HasValue)
+                    {
+                        sheetDiffCache.Put(srcPath, srcSheetName, dstPath, dstSheetName,
+                            diffConfigKey, srcWriteTime.Value, dstWriteTime.Value, diff);
+                    }
                 }
 
                 // O1：缓存列表里只保留当前 Sheet 对，避免切换下拉框时二次触发。

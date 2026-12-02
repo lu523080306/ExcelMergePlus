@@ -52,24 +52,26 @@ internal static class ReaderEquivalenceProbe
                     var npoiRow = npoiRows[r];
                     var streamRow = streamRows[r];
 
-                    if (npoiRow.Cells.Count != streamRow.Cells.Count)
+                    if (npoiRow.CellCount != streamRow.CellCount)
                     {
                         cellCountDiffs++;
                         if (cellCountDiffs <= 5)
-                            Console.WriteLine("  row " + r + " cells npoi=" + npoiRow.Cells.Count +
-                                " stream=" + streamRow.Cells.Count);
+                            Console.WriteLine("  row " + r + " cells npoi=" + npoiRow.CellCount +
+                                " stream=" + streamRow.CellCount);
                     }
 
-                    var maxCols = Math.Min(npoiRow.Cells.Count, streamRow.Cells.Count);
+                    var maxCols = Math.Min(npoiRow.CellCount, streamRow.CellCount);
                     for (var c = 0; c < maxCols; c++)
                     {
-                        if (npoiRow.Cells[c].Value != streamRow.Cells[c].Value)
+                        var npoiValue = npoiRow.GetValue(c) ?? string.Empty;
+                        var streamValue = streamRow.GetValue(c) ?? string.Empty;
+                        if (npoiValue != streamValue)
                         {
                             valueDiffs++;
                             if (valueDiffs <= 5)
                                 Console.WriteLine("  row " + r + " col " + c +
-                                    " npoi='" + npoiRow.Cells[c].Value +
-                                    "' stream='" + streamRow.Cells[c].Value + "'");
+                                    " npoi='" + npoiValue +
+                                    "' stream='" + streamValue + "'");
                         }
                     }
 

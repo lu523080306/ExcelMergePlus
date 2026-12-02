@@ -6,26 +6,78 @@ using System.Linq;
 namespace ExcelMerge
 {
     /// <summary>
-    /// 单个对齐格的值视图（值类型，避免按需读取时分配 ExcelCellDiff）。
-    /// 命中稀疏差异集合时直接带出 SrcCell/DstCell；等值格按列映射从原始行读取。
+    /// 单个对齐格的值视图（值类型）。差异格直接带出 SrcCell/DstCell；
+    /// 等值格/结构行只带值文本与物理坐标，避免读取模型为每格创建对象。
     /// </summary>
     public struct ExcelCellView
     {
         public readonly ExcelCellStatus Status;
+        public readonly string SrcText;
+        public readonly string DstText;
+        public readonly bool SrcExists;
+        public readonly bool DstExists;
+        public readonly bool SrcSynthetic;
+        public readonly bool DstSynthetic;
         public readonly ExcelCell SrcCell;
         public readonly ExcelCell DstCell;
+        public readonly int SrcOriginalRow;
+        public readonly int SrcOriginalColumn;
+        public readonly int DstOriginalRow;
+        public readonly int DstOriginalColumn;
         public readonly bool IsValid;
 
-        internal ExcelCellView(ExcelCellStatus status, ExcelCell srcCell, ExcelCell dstCell, bool isValid)
+        internal ExcelCellView(
+            ExcelCellStatus status,
+            string srcText, string dstText,
+            bool srcExists, bool dstExists,
+            bool srcSynthetic, bool dstSynthetic,
+            ExcelCell srcCell, ExcelCell dstCell,
+            int srcOriginalRow, int srcOriginalColumn,
+            int dstOriginalRow, int dstOriginalColumn,
+            bool isValid)
         {
             Status = status;
+            SrcText = srcText;
+            DstText = dstText;
+            SrcExists = srcExists;
+            DstExists = dstExists;
+            SrcSynthetic = srcSynthetic;
+            DstSynthetic = dstSynthetic;
             SrcCell = srcCell;
             DstCell = dstCell;
+            SrcOriginalRow = srcOriginalRow;
+            SrcOriginalColumn = srcOriginalColumn;
+            DstOriginalRow = dstOriginalRow;
+            DstOriginalColumn = dstOriginalColumn;
             IsValid = isValid;
         }
 
-        public string SrcValue { get { return SrcCell == null ? string.Empty : SrcCell.Value; } }
-        public string DstValue { get { return DstCell == null ? string.Empty : DstCell.Value; } }
+        internal static ExcelCellView FromCells(ExcelCellStatus status, ExcelCell srcCell, ExcelCell dstCell)
+        {
+            var srcExists = srcCell != null && !srcCell.IsSynthetic;
+            var dstExists = dstCell != null && !dstCell.IsSynthetic;
+
+            return new ExcelCellView(
+                status,
+                srcCell == null ? string.Empty : srcCell.Value,
+                dstCell == null ? string.Empty : dstCell.Value,
+                srcExists, dstExists,
+                srcCell != null && srcCell.IsSynthetic,
+                dstCell != null && dstCell.IsSynthetic,
+                srcCell, dstCell,
+                srcExists ? srcCell.OriginalRowIndex : -1,
+                srcExists ? srcCell.OriginalColumnIndex : -1,
+                dstExists ? dstCell.OriginalRowIndex : -1,
+                dstExists ? dstCell.OriginalColumnIndex : -1,
+                true);
+        }
+
+        public string SrcValue { get { return SrcText ?? string.Empty; } }
+        public string DstValue { get { return DstText ?? string.Empty; } }
+
+        /// <summary>该侧是否有可定位的物理坐标（非合成、且列槽存在）。</summary>
+        public bool SrcHasOriginal { get { return SrcExists && !SrcSynthetic && SrcOriginalRow >= 0; } }
+        public bool DstHasOriginal { get { return DstExists && !DstSynthetic && DstOriginalRow >= 0; } }
     }
 
     /// <summary>
@@ -150,13 +202,13 @@ namespace ExcelMerge
 
         /// <summary>
         /// 对齐列 → 源侧原始行中的格索引；结构列（仅目标侧存在）为 -1。
-        /// 供 O2 稀疏模型按需从 SrcRow.Cells 取值。
+        /// 供 O2 稀疏模型按需从 SrcRow 的值列表取值。
         /// </summary>
         public int[] SrcCellIndexByAlignedColumn { get; private set; }
 
         /// <summary>
         /// 对齐列 → 目标侧原始行中的格索引；结构列（仅源侧存在）为 -1。
-        /// 供 O2 稀疏模型按需从 DstRow.Cells 取值。
+        /// 供 O2 稀疏模型按需从 DstRow 的值列表取值。
         /// </summary>
         public int[] DstCellIndexByAlignedColumn { get; private set; }
 
@@ -244,41 +296,64 @@ namespace ExcelMerge
 
             ExcelCellDiff changed;
             if (rowDiff.Cells.TryGetValue(column, out changed))
-                return new ExcelCellView(changed.Status, changed.SrcCell, changed.DstCell, true);
+                return ExcelCellView.FromCells(changed.Status, changed.SrcCell, changed.DstCell);
 
             if (!HasExplicitColumnLayout || column < 0 || column >= explicitAlignedColumnCount)
                 return default(ExcelCellView);
 
-            // 阶段 C：结构行不建格，按行状态返回整行视图；缺失侧用共享空合成格补位，
-            // 与旧稠密模型“每侧都有 cell（合成或真实）”的形状保持一致。
+            string srcText, dstText;
+            int srcRow, srcColumn, dstRow, dstColumn;
+            bool srcExists, dstExists;
+
+            // 阶段 C：结构行不建格，按行状态返回整行视图。
             if (rowDiff.IsAdded())
             {
+                TryReadValue(rowDiff.DstRow, DstCellIndexByAlignedColumn, column,
+                    out dstText, out dstRow, out dstColumn, out dstExists);
+
                 return new ExcelCellView(
                     ExcelCellStatus.Added,
-                    ExcelCell.EmptySynthetic,
-                    GetOriginalCell(rowDiff.DstRow, DstCellIndexByAlignedColumn, column, ExcelCell.EmptySynthetic),
+                    null, dstText,
+                    false, dstExists,
+                    true, !dstExists,
+                    null, null,
+                    -1, -1, dstRow, dstColumn,
                     true);
             }
 
             if (rowDiff.IsRemoved())
             {
+                TryReadValue(rowDiff.SrcRow, SrcCellIndexByAlignedColumn, column,
+                    out srcText, out srcRow, out srcColumn, out srcExists);
+
                 return new ExcelCellView(
                     ExcelCellStatus.Removed,
-                    GetOriginalCell(rowDiff.SrcRow, SrcCellIndexByAlignedColumn, column, ExcelCell.EmptySynthetic),
-                    ExcelCell.EmptySynthetic,
+                    srcText, null,
+                    srcExists, false,
+                    !srcExists, true,
+                    null, null,
+                    srcRow, srcColumn, -1, -1,
                     true);
             }
 
+            TryReadValue(rowDiff.SrcRow, SrcCellIndexByAlignedColumn, column,
+                out srcText, out srcRow, out srcColumn, out srcExists);
+            TryReadValue(rowDiff.DstRow, DstCellIndexByAlignedColumn, column,
+                out dstText, out dstRow, out dstColumn, out dstExists);
+
             return new ExcelCellView(
                 ExcelCellStatus.None,
-                GetOriginalCell(rowDiff.SrcRow, SrcCellIndexByAlignedColumn, column, null),
-                GetOriginalCell(rowDiff.DstRow, DstCellIndexByAlignedColumn, column, null),
+                srcText, dstText,
+                srcExists, dstExists,
+                false, false,
+                null, null,
+                srcRow, srcColumn, dstRow, dstColumn,
                 true);
         }
 
         /// <summary>
         /// 枚举一行的差异格。普通行返回稀疏集合；结构行按对齐列临时构造 ExcelCellDiff
-        /// （合成格补齐缺失侧），供合并/预览等一次性消费，不常驻模型。
+        /// （缺失侧用共享合成格），供合并/预览等一次性消费，不常驻读取模型。
         /// </summary>
         public IEnumerable<ExcelCellDiff> EnumerateCellDiffs(ExcelRowDiff rowDiff)
         {
@@ -303,22 +378,56 @@ namespace ExcelMerge
                 if (!view.IsValid)
                     continue;
 
-                yield return new ExcelCellDiff(
-                    column, rowDiff.Index, view.SrcCell, view.DstCell, view.Status);
+                // 空值格没有可同步的内容；只为结构行真实存在的非空值创建一次性 cell。
+                if (view.Status == ExcelCellStatus.Added)
+                {
+                    if (string.IsNullOrEmpty(view.DstText))
+                        continue;
+
+                    yield return new ExcelCellDiff(
+                        column, rowDiff.Index,
+                        ExcelCell.EmptySynthetic,
+                        new ExcelCell(view.DstText, view.DstOriginalColumn, view.DstOriginalRow),
+                        view.Status);
+                }
+                else if (view.Status == ExcelCellStatus.Removed)
+                {
+                    if (string.IsNullOrEmpty(view.SrcText))
+                        continue;
+
+                    yield return new ExcelCellDiff(
+                        column, rowDiff.Index,
+                        new ExcelCell(view.SrcText, view.SrcOriginalColumn, view.SrcOriginalRow),
+                        ExcelCell.EmptySynthetic,
+                        view.Status);
+                }
             }
         }
 
-        private static ExcelCell GetOriginalCell(
-            ExcelRow row, int[] cellIndexMap, int column, ExcelCell fallback)
+        /// <summary>按对齐列读取原始行的值/物理坐标；列槽不存在时 exists=false。</summary>
+        private static bool TryReadValue(
+            ExcelRow row, int[] cellIndexMap, int column,
+            out string text, out int originalRow, out int originalColumn, out bool exists)
         {
+            text = null;
+            originalRow = -1;
+            originalColumn = -1;
+            exists = false;
+
             if (row == null || cellIndexMap == null || column < 0 || column >= cellIndexMap.Length)
-                return fallback;
+                return false;
 
             var cellIndex = cellIndexMap[column];
-            if (cellIndex < 0 || cellIndex >= row.Cells.Count)
-                return fallback;
+            if (cellIndex < 0)
+                return false;
 
-            return row.Cells[cellIndex];
+            originalRow = row.OriginalRowIndex;
+            originalColumn = row.GetPhysicalColumn(cellIndex);
+            exists = row.HasSlot(cellIndex);
+            if (exists)
+                text = row.GetValue(cellIndex);
+
+            return true;
         }
 
         public ExcelRowDiff CreateRow()

@@ -55,14 +55,28 @@ namespace ExcelMerge.GUI.Models
             return false;
         }
 
-        /// <summary>按对齐格视图查询 patch（阶段 C 结构行没有 ExcelCellDiff，只能用真实侧 cell 建 key）。</summary>
+        /// <summary>按对齐格视图查询 patch（等值格没有 patch，不构造 Key）。</summary>
         public bool TryGetPatch(ExcelCellView view, out CellPatch patch)
         {
             patch = null;
             if (session == null || !session.HasDisplayPatches || !view.IsValid)
                 return false;
 
+            // 等值格不会产生 patch；差异格/结构行才需要查会话。
+            if (view.Status == ExcelCellStatus.None &&
+                view.SrcCell == null && view.DstCell == null)
+                return false;
+
             CellKey key;
+            if (view.SrcHasOriginal &&
+                session.TryGetPatch(new CellKey(srcPath, srcSheet, view.SrcOriginalRow, view.SrcOriginalColumn), out patch))
+                return true;
+
+            if (view.DstHasOriginal &&
+                session.TryGetPatch(new CellKey(dstPath, dstSheet, view.DstOriginalRow, view.DstOriginalColumn), out patch))
+                return true;
+
+            // 兼容手工构造的视图（没有原始坐标，只有 cell 对象）。
             if (TryCreateKey(view.SrcCell, srcPath, srcSheet, out key) &&
                 session.TryGetPatch(key, out patch))
                 return true;

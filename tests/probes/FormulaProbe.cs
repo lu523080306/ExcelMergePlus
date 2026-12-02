@@ -24,8 +24,8 @@ internal static class FormulaProbe
             bool usedStreaming;
             var stream = ExcelWorkbook.CreateSheetStreaming(path, "Sheet1", config, out usedStreaming);
 
-            var npoiValue = npoi.Rows[0].Cells[0].Value;
-            var streamValue = stream.Rows[0].Cells[0].Value;
+            var npoiValue = npoi.Rows[0].GetValue(0) ?? string.Empty;
+            var streamValue = stream.Rows[0].GetValue(0) ?? string.Empty;
 
             Console.WriteLine("usedStreaming=" + usedStreaming);
             Console.WriteLine("npoi='" + npoiValue + "' stream='" + streamValue + "'");

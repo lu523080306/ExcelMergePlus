@@ -24,8 +24,8 @@ internal static class SheetReuseProbe
         foreach (var pair in sheet.Rows)
         {
             sb.Append(pair.Key).Append(':').Append(pair.Value.OriginalRowIndex).Append(':');
-            foreach (var cell in pair.Value.Cells)
-                sb.Append(cell.Value).Append('|');
+            for (var i = 0; i < pair.Value.CellCount; i++)
+                sb.Append(pair.Value.GetValue(i) ?? string.Empty).Append('|');
             sb.Append('\n');
         }
 
