@@ -1,4 +1,4 @@
-using System;
+ï»¿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
@@ -6,7 +6,7 @@ using System.Runtime.CompilerServices;
 namespace ExcelMerge.GUI.Shell
 {
 	/// <summary>
-	/// Windows PowerShell ‚¨‚¯‚éƒRƒ}ƒ“ƒh“ü—Í‚©‚çÀs‚Ü‚Å‚Ì 1 ƒTƒCƒNƒ‹‚Ì‘€ì‚ğŒöŠJ‚µ‚Ü‚·B
+	/// Windows PowerShell ãŠã‘ã‚‹ã‚³ãƒãƒ³ãƒ‰å…¥åŠ›ã‹ã‚‰å®Ÿè¡Œã¾ã§ã® 1 ã‚µã‚¤ã‚¯ãƒ«ã®æ“ä½œã‚’å…¬é–‹ã—ã¾ã™ã€‚
 	/// </summary>
 	public interface IPowerShellInvocation : INotifyPropertyChanged
 	{

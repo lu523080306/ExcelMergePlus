@@ -1,63 +1,63 @@
 - [English](https://github.com/skanmera/ExcelMerge/blob/master/README.md)
-- [���{��](https://github.com/skanmera/ExcelMerge/blob/master/README.jp.md)
+- [日本語](https://github.com/skanmera/ExcelMerge/blob/master/README.jp.md)
 
 
 ![](https://github.com/skanmera/ExcelMerge/blob/media/media/logo.png)
 
-### �G�N�Z����GUI�����c�[��
+### エクセルのGUI差分ツール
 
 ![Demo](https://github.com/skanmera/ExcelMerge/blob/media/media/demo.gif)
 
 ![](https://github.com/skanmera/ExcelMerge/blob/media/media/cell_diff.png)
 
-## ����
+## 説明
 
-ExcelMerge �̓G�N�Z����CSV�t�@�C���̍������O���t�B�J���ɕ\�����邽�߂̃c�[���ł��B
-���݂͍����\���ɂ����Ή����Ă��܂��񂪁A�}�[�W�@�\���������邱�Ƃ�ڕW�Ƃ��Ă��܂��B
+ExcelMerge はエクセルやCSVファイルの差分をグラフィカルに表示するためのツールです。
+現在は差分表示にしか対応していませんが、マージ機能を実装することを目標としています。
 
-## �V�X�e���v��
+## システム要件
 
-- Windows 7 �ȍ~
+- Windows 7 以降
 
-## �Ώۃt�@�C��
+## 対象ファイル
 
 - .xls
 - .xlsx
 - .csv
 - .tsv
 
-## �C���X�g�[��
+## インストール
 
-[����](https://github.com/skanmera/ExcelMerge/releases/)���� ExcelMergeSetup.msi���_�E�����[�h���Ď��s���ĉ������B
+[ここ](https://github.com/skanmera/ExcelMerge/releases/)から ExcelMergeSetup.msiをダウンロードして実行して下さい。
 
-## �g����
+## 使い方
 
-### �V���[�g�J�b�g����N��
+### ショートカットから起動
 
 ![](https://github.com/skanmera/ExcelMerge/blob/media/media/shortcut.png)
 
-### �G�N�X�v���[���[�̃R���e�L�X�g���j���[����N��
+### エクスプローラーのコンテキストメニューから起動
 
 ![](https://github.com/skanmera/ExcelMerge/blob/media/media/context.png)
 
-### �R�}���h���C������N��
+### コマンドラインから起動
 
 ```
-ExcelMerge.GUI diff [�I�v�V����]
+ExcelMerge.GUI diff [オプション]
 ```
 
-|�I�v�V����|����|�^|�f�t�H���g�l|
+|オプション|説明|型|デフォルト値|
 |------|-----------|----|-------|
-|```-s``` ```--src-path```|�����̃t�@�C���p�X|string|
-|```-d``` ```--dst-path``` |�E���̃t�@�C���p�X| string
-|```-c``` ```--external-cmd```|�Ώۃt�@�C���ȊO�̍�����\���������Ƃ��Ɏg�p����O���R�}���h���w�肵�܂�| string
-|```-i``` ```--immediately-execute-external-cmd```|�G���[�����������Ƃ��Ƀ_�C�A���O��\�������ɊO���R�}���h�����s���܂�| bool | false
-|```-w``` ```--wait-external-cmd```|�O���R�}���h�̊�����ҋ@���܂�|bool|false
-|```-v``` ```--validate-extension```|�Ώۃt�@�C�����ǂ����̌��؂��s���܂��Bfalse�̏ꍇ�A�ΏۊO�t�@�C���ł��I�[�v�������݂܂�|bool|false
-|```-e``` ```--empty-file-name```|��̃t�@�C�������w�肵�܂��B|string
-|```-k``` ```--keep-file-history```|�ŋߎg�p�����t�@�C���ɒǉ����܂���|bool|false
+|```-s``` ```--src-path```|左側のファイルパス|string|
+|```-d``` ```--dst-path``` |右側のファイルパス| string
+|```-c``` ```--external-cmd```|対象ファイル以外の差分を表示したいときに使用する外部コマンドを指定します| string
+|```-i``` ```--immediately-execute-external-cmd```|エラーが発生したときにダイアログを表示せずに外部コマンドを実行します| bool | false
+|```-w``` ```--wait-external-cmd```|外部コマンドの完了を待機します|bool|false
+|```-v``` ```--validate-extension```|対象ファイルかどうかの検証を行います。falseの場合、対象外ファイルでもオープンを試みます|bool|false
+|```-e``` ```--empty-file-name```|空のファイル名を指定します。|string
+|```-k``` ```--keep-file-history```|最近使用したファイルに追加しません|bool|false
 
-### Git��diff�c�[���Ƃ��ċN��
+### Gitのdiffツールとして起動
 
 .gitconfig
 ```
@@ -71,7 +71,7 @@ cmd = \"C:/Program Files (x86)/ExcelMerge/ExcelMerge.GUI.exe\" diff -s \"$LOCAL\
 windiff = difftool -g -y -t ExcelMerge
 ```
 
-### Mercurial��diff�c�[���Ƃ��ċN��
+### Mercurialのdiffツールとして起動
 
 mercurial.ini
 ```
@@ -83,81 +83,81 @@ excelmerge.diffargs = diff -s $parent1 -d $child -c WinMerge -i -w -v -e empty -
 vdiff = excelmerge
 ```
 
-## �O���R�}���h�̓o�^
-�R�}���h���C���̃I�v�V����"--external-cmd"�Ŏw�肵�����O�̊O���R�}���h��ǉ����܂��B
+## 外部コマンドの登録
+コマンドラインのオプション"--external-cmd"で指定した名前の外部コマンドを追加します。
 
 ![](https://github.com/skanmera/ExcelMerge/blob/media/media/ext_cmd_win.png)
 
-### ���p�\�ȕϐ�
-|�ϐ�|����|
+### 利用可能な変数
+|変数|説明|
 |------|----------|
-|```${SRC}```|�E���̃t�@�C���p�X|
-|```${DST}```|�����̃t�@�C���p�X|  
+|```${SRC}```|右側のファイルパス|
+|```${DST}```|左側のファイルパス|  
   
   
-�R�}���h���C������̎w�肾���łȂ��A�c�[����������O���R�}���h�����s�ł��܂��B
+コマンドラインからの指定だけでなく、ツール内からも外部コマンドを実行できます。
 
 ![](https://github.com/skanmera/ExcelMerge/blob/media/media/ext_cmd.png)
 
-## �t�@�C�����̐ݒ�
+## ファイル毎の設定
 
-�t�@�C�����ɍs�w�b�_�A��w�b�_�Ȃǂ�ݒ�ł��܂��B
+ファイル毎に行ヘッダ、列ヘッダなどを設定できます。
 
 ![](https://github.com/skanmera/ExcelMerge/blob/media/media/file_settings.png)
 
-## �F�̐ݒ�
+## 色の設定
 
-�w�i�F���J�X�^�}�C�Y�ł��܂��B
+背景色をカスタマイズできます。
 
 ![](https://github.com/skanmera/ExcelMerge/blob/media/media/settings.png)
 
-## �V���[�g�J�b�g�L�[
+## ショートカットキー
 
 |Shortcut Key|Description|
 |---|-----------|
-|Ctrl + ��|���̕ύX���ꂽ�Z���Ɉړ�|
-|Ctrl + ��|�O�̕ύX���ꂽ�Z���Ɉړ�|
-|Ctrl + ��|���̕ύX���ꂽ�s�Ɉړ�|
-|Ctrl + ��|�O�̕ύX���ꂽ�s�Ɉړ�|
-|Ctrl + K|���̒ǉ����ꂽ�s�Ɉړ�|
-|Ctrl + I|�O�̒ǉ����ꂽ�s�Ɉړ�|
-|Ctrl + L|���̍폜���ꂽ�s�Ɉړ�|
-|Ctrl + O|�O�̍폜���ꂽ�s�Ɉړ�|
-|Ctrl + F|�Z��������|
-|F9|���̌������ʂɈ�v����Z���Ɉړ�|
-|F8|�O�̌������ʂɈ�v����Z���Ɉړ�|
-|Ctrl + C|�I�������Z�����^�u��؂�ŃR�s�[(�G�N�Z���ւ̓\��t��)|
-|Ctrl + Shift + C|�I�������Z�����J���}��؂�ŃR�s�[|
-|Ctrl + D|�R���\�[����\��(�B��)|
-|Ctrl + B|�I��͈͂̍��������O�Ƃ��ďo��|
+|Ctrl + →|次の変更されたセルに移動|
+|Ctrl + ←|前の変更されたセルに移動|
+|Ctrl + ↓|次の変更された行に移動|
+|Ctrl + ↑|前の変更された行に移動|
+|Ctrl + K|次の追加された行に移動|
+|Ctrl + I|前の追加された行に移動|
+|Ctrl + L|次の削除された行に移動|
+|Ctrl + O|前の削除された行に移動|
+|Ctrl + F|セルを検索|
+|F9|次の検索結果に一致するセルに移動|
+|F8|前の検索結果に一致するセルに移動|
+|Ctrl + C|選択したセルをタブ区切りでコピー(エクセルへの貼り付け)|
+|Ctrl + Shift + C|選択したセルをカンマ区切りでコピー|
+|Ctrl + D|コンソールを表示(隠す)|
+|Ctrl + B|選択範囲の差分をログとして出力|
 
-## �ύX�����O�Ƃ��ďo�͂���
+## 変更をログとして出力する
 
-Ctrl+D�@�������̓R���e�L�X�g���j���[����u���O���o�́v��I�����邱�ƂŁA�ύX�_�����O�Ƃ��ďo�͂��܂��B
-�t�H�[�}�b�g�́u�������o�ݒ�v����ύX�\�ł��B
+Ctrl+D　もしくはコンテキストメニューから「ログを出力」を選択することで、変更点をログとして出力します。
+フォーマットは「差分抽出設定」から変更可能です。
 
 ![](https://github.com/skanmera/ExcelMerge/blob/media/media/log.png)
 
 
-## ���m�̖��_
+## 既知の問題点
 
-- <h4>��̒ǉ���폜������ꍇ�ɁA���̈ʒu�����҂��Ă���ʒu�ɕ\������Ȃ����Ƃ�����.</h4>
-���̖��͓K�؂ȃw�b�_���w�肵�č����𒊏o���Ȃ������Ƃŉ������邱�Ƃ�����܂��B
-��̓I�ɂ͈ȉ��̎菇���s���Ă��������B
+- <h4>列の追加や削除がある場合に、その位置が期待している位置に表示されないことがある.</h4>
+この問題は適切なヘッダを指定して差分を抽出しなおすことで解決することがあります。
+具体的には以下の手順を行ってください。
 
-1. �K�؂ȃw�b�_�̃Z����I������
-2. �E�N���b�N�ŃR���e�L�X�g���j���[��\������
-3. "���̍s���w�b�_�Ƃ��č����𒊏o����"��I��
+1. 適切なヘッダのセルを選択する
+2. 右クリックでコンテキストメニューを表示する
+3. "この行をヘッダとして差分を抽出する"を選択
 
 
-## ���C�Z���X
+## ライセンス
 
 #### MIT Licence
 
 Copyright (c)2017 skanmera
 
-�ȉ��ɒ�߂�����ɏ]���A�{�\�t�g�E�F�A����ъ֘A�����̃t�@�C���i�ȉ��u�\�t�g�E�F�A�v�j�̕������擾���邷�ׂĂ̐l�ɑ΂��A�\�t�g�E�F�A�𖳐����Ɉ������Ƃ𖳏��ŋ����܂��B����ɂ́A�\�t�g�E�F�A�̕������g�p�A���ʁA�ύX�A�����A�f�ځA�Еz�A�T�u���C�Z���X�A�����/�܂��͔̔����錠���A����у\�t�g�E�F�A��񋟂��鑊��ɓ������Ƃ������錠�����������Ɋ܂܂�܂��B
+以下に定める条件に従い、本ソフトウェアおよび関連文書のファイル（以下「ソフトウェア」）の複製を取得するすべての人に対し、ソフトウェアを無制限に扱うことを無償で許可します。これには、ソフトウェアの複製を使用、複写、変更、結合、掲載、頒布、サブライセンス、および/または販売する権利、およびソフトウェアを提供する相手に同じことを許可する権利も無制限に含まれます。
 
-��L�̒��쌠�\������і{�����\�����A�\�t�g�E�F�A�̂��ׂĂ̕����܂��͏d�v�ȕ����ɋL�ڂ�����̂Ƃ��܂��B
+上記の著作権表示および本許諾表示を、ソフトウェアのすべての複製または重要な部分に記載するものとします。
 
-�\�t�g�E�F�A�́u����̂܂܁v�ŁA�����ł��邩�Öقł��邩���킸�A����̕ۏ؂��Ȃ��񋟂���܂��B�����ł����ۏ؂Ƃ́A���i���A����̖ړI�ւ̓K�����A����ь�����N�Q�ɂ��Ă̕ۏ؂��܂݂܂����A����Ɍ��肳�����̂ł͂���܂���B ��҂܂��͒��쌠�҂́A�_��s�ׁA�s�@�s�ׁA�܂��͂���ȊO�ł��낤�ƁA�\�t�g�E�F�A�ɋN���܂��͊֘A���A���邢�̓\�t�g�E�F�A�̎g�p�܂��͂��̑��̈����ɂ���Đ������؂̐����A���Q�A���̑��̋`���ɂ��ĉ���̐ӔC������Ȃ����̂Ƃ��܂��B
+ソフトウェアは「現状のまま」で、明示であるか暗黙であるかを問わず、何らの保証もなく提供されます。ここでいう保証とは、商品性、特定の目的への適合性、および権利非侵害についての保証も含みますが、それに限定されるものではありません。 作者または著作権者は、契約行為、不法行為、またはそれ以外であろうと、ソフトウェアに起因または関連し、あるいはソフトウェアの使用またはその他の扱いによって生じる一切の請求、損害、その他の義務について何らの責任も負わないものとします。
