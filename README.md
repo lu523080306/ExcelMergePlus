@@ -414,7 +414,7 @@ installer\build-msi.cmd
 
 ## 许可证
 
-MIT License。
+MIT License。完整文本见根目录 [`LICENSE`](LICENSE)，第三方依赖声明见 [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt)。
 
 上游项目版权：Copyright (c) 2017 skanmera。
 

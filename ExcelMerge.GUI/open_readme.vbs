@@ -1,1 +1,1 @@
-CreateObject("WScript.Shell").Run("https://github.com/skanmera/ExcelMerge#readme")
+CreateObject("WScript.Shell").Run("https://github.com/lu523080306/ExcelMergePlus#readme")

@@ -1,0 +1,113 @@
+ExcelMergePlus - Third-Party Notices
+====================================
+
+This product includes third-party software. The notices below are provided
+for attribution and license compliance. Full license texts are available at
+the linked URLs, in the restored NuGet packages under packages/, and in
+licenses/ where applicable.
+
+Runtime dependencies
+--------------------
+
+NPOI 2.3.0
+  License: Apache License 2.0
+  Copyright: Neuzilla / Tony Qu, Rye Loken, Jsakamoto
+  Project: https://github.com/nissl-lab/npoi
+  License text: licenses/Apache-2.0.txt
+
+SharpZipLib 0.86.0
+  License: GNU General Public License v2 with exception
+  Copyright: 2000-2007 ICSharpCode.net
+  Project: https://github.com/icsharpcode/SharpZipLib
+
+ExcelDataReader 3.6.0
+  License: MIT
+  Copyright: ExcelDataReader developers
+  Project: https://github.com/ExcelDataReader/ExcelDataReader
+
+Diff4Net 1.1.2
+  License: no explicit license metadata in the NuGet package; see upstream
+  Author: skanmera
+  Project: https://github.com/skanmera/NetDiff
+
+SKCore 1.0.1 / SKCore.Wpf 1.0.2
+  License: no explicit license metadata in the NuGet package; see upstream
+  Author: skanmera
+  Note: these packages are bundled under .nuget/source for local restore.
+
+Prism.Core 6.3.0 / Prism.Wpf 6.3.0
+  License: Apache License 2.0
+  Copyright: Brian Lagunas, Brian Noyes
+  Project: https://github.com/PrismLibrary/Prism
+  License text: licenses/Apache-2.0.txt
+
+Unity 4.0.1
+  License: Apache License 2.0
+  Copyright: Microsoft Corporation
+  Project: https://github.com/unitycontainer/unity
+  License text: licenses/Apache-2.0.txt
+
+CommonServiceLocator 1.3
+  License: Microsoft Public License (MS-PL)
+  Copyright: Microsoft Corporation
+  Project: https://github.com/unitycontainer/commonservicelocator
+
+CommandLineParser 1.9.71
+  License: MIT
+  Copyright: Giacomo Stelluti Scala
+  Project: https://github.com/commandlineparser/commandline
+
+YamlDotNet 4.2.1
+  License: MIT
+  Copyright: Antoine Aubry
+  Project: https://github.com/aaubry/YamlDotNet
+
+Extended.Wpf.Toolkit 3.2.0 (Xceed AvalonDock / DataGrid)
+  License: Xceed license terms
+  Copyright: Xceed Software Inc.
+  Project: https://github.com/xceedsoftware/wpftoolkit
+  License: https://github.com/xceedsoftware/wpftoolkit/blob/master/license.md
+
+SharpShell 2.2.0.0
+  License: Microsoft Public License (MS-PL)
+  Copyright: Dave Kerr
+  Project: https://github.com/dwmkerr/sharpshell
+
+System.Management.Automation 6.1.7601.17515
+  License: Microsoft Corporation; see package metadata
+  Note: Windows PowerShell component.
+
+Vendored source
+--------------
+
+FastWpfGrid
+  Copyright: skanmera
+  Project: https://github.com/skanmera/FastWpfGrid
+  Note: see the upstream project for license terms.
+
+NetDiff
+  Copyright: skanmera
+  Project: https://github.com/skanmera/NetDiff
+  Note: see the upstream project for license terms.
+
+WriteableBitmapEx
+  License: MIT
+  Copyright: 2009-2015 Rene Schulte
+  Project: https://github.com/reneschulte/WriteableBitmapEx
+
+Build-time only
+---------------
+
+Microsoft.NETFramework.ReferenceAssemblies (net40, net45, net452) 1.0.3
+  License: MIT
+  Copyright: Microsoft Corporation
+  Project: https://github.com/microsoft/dotnet
+
+Microsoft.PowerShell.3/4/5.ReferenceAssemblies
+  License: Microsoft Corporation; reference assemblies only, not redistributed
+  Project: https://github.com/PowerShell/PowerShell
+
+WiX Toolset 3.11.2
+  License: Microsoft Reciprocal License (MS-RL)
+  Copyright: Microsoft Corporation / WiX Toolset contributors
+  Project: https://github.com/wixtoolset/wix3

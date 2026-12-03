@@ -34,6 +34,12 @@ if errorlevel 8 (
   echo [ERROR] robocopy failed.
   exit /b 1
 )
+copy /y "%ROOT%\LICENSE" "%STAGE%\LICENSE.txt" >nul
+copy /y "%ROOT%\THIRD-PARTY-NOTICES.txt" "%STAGE%\THIRD-PARTY-NOTICES.txt" >nul
+if errorlevel 1 (
+  echo [ERROR] Failed to stage license files.
+  exit /b 1
+)
 
 echo [3/4] Harvest and compile ...
 "%WIX%\heat.exe" dir "%STAGE%" -nologo -cg AppFiles -dr INSTALLDIR -gg -scom -sreg -srd -sfrag -var var.SourceDir -out "%OBJ%\AppFiles.wxs"

@@ -12,7 +12,7 @@ using System.Windows;
 [assembly: AssemblyConfiguration("")]
 [assembly: AssemblyCompany("")]
 [assembly: AssemblyProduct("ExcelMerge.GUI")]
-[assembly: AssemblyCopyright("Copyright ©skanmera  2017")]
+[assembly: AssemblyCopyright("Copyright © skanmera 2017; ExcelMergePlus contributors")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 
