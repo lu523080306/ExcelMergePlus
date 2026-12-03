@@ -1,8 +1,9 @@
 ﻿using System;
+using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.Serialization.Formatters.Binary;
 using YamlDotNet.Serialization;
-using SKCore.Runtime.Serialization;
 
 namespace ExcelMerge.GUI.Settings
 {
@@ -28,7 +29,17 @@ namespace ExcelMerge.GUI.Settings
 
         public virtual T DeepClone()
         {
-            return SerializationUtility.DeepClone(this as T);
+            var target = this as T;
+            if (target == null)
+                return null;
+
+            using (var stream = new MemoryStream())
+            {
+                var formatter = new BinaryFormatter();
+                formatter.Serialize(stream, target);
+                stream.Position = 0;
+                return (T)formatter.Deserialize(stream);
+            }
         }
 
         public virtual bool Ensure(bool isChanged = false)

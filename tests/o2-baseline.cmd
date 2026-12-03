@@ -30,7 +30,7 @@ if not exist "%BIN%\ExcelMerge.dll" (
 if not exist "%OUT%" mkdir "%OUT%"
 
 echo [1/4] Compile DenseModelProbe ...
-set "REFS=/r:"%BIN%\ExcelMerge.GUI.exe" /r:"%BIN%\ExcelMerge.dll" /r:"%BIN%\FastWpfGrid.dll" /r:"%BIN%\NetDiff.dll" /r:"%BIN%\NPOI.dll" /r:"%BIN%\NPOI.OOXML.dll" /r:"%BIN%\NPOI.OpenXml4Net.dll" /r:"%BIN%\NPOI.OpenXmlFormats.dll" /r:"%BIN%\ICSharpCode.SharpZipLib.dll" /r:"%BIN%\ExcelDataReader.dll" /r:"%BIN%\SKCore.dll" /r:"%BIN%\Microsoft.Practices.Unity.dll" /r:"%FW%\System.Xaml.dll" /r:"%WPF%\PresentationFramework.dll" /r:"%WPF%\PresentationCore.dll" /r:"%WPF%\WindowsBase.dll" /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll"
+set "REFS=/r:"%BIN%\ExcelMerge.GUI.exe" /r:"%BIN%\ExcelMerge.dll" /r:"%BIN%\FastWpfGrid.dll" /r:"%BIN%\NetDiff.dll" /r:"%BIN%\NPOI.dll" /r:"%BIN%\NPOI.OOXML.dll" /r:"%BIN%\NPOI.OpenXml4Net.dll" /r:"%BIN%\NPOI.OpenXmlFormats.dll" /r:"%BIN%\ICSharpCode.SharpZipLib.dll" /r:"%BIN%\ExcelDataReader.dll" /r:"%BIN%\Microsoft.Practices.Unity.dll" /r:"%FW%\System.Xaml.dll" /r:"%WPF%\PresentationFramework.dll" /r:"%WPF%\PresentationCore.dll" /r:"%WPF%\WindowsBase.dll" /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll"
 "%CSC%" /nologo /t:exe /out:"%BIN%\DenseModelProbe.exe" "%PROBES%\DenseModelProbe.cs" %REFS%
 if errorlevel 1 exit /b 1
 

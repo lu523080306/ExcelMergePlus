@@ -25,16 +25,6 @@ ExcelDataReader 3.6.0
   Copyright: ExcelDataReader developers
   Project: https://github.com/ExcelDataReader/ExcelDataReader
 
-Diff4Net 1.1.2
-  License: no explicit license metadata in the NuGet package; see upstream
-  Author: skanmera
-  Project: https://github.com/skanmera/NetDiff
-
-SKCore 1.0.1 / SKCore.Wpf 1.0.2
-  License: no explicit license metadata in the NuGet package; see upstream
-  Author: skanmera
-  Note: these packages are bundled under .nuget/source for local restore.
-
 Prism.Core 6.3.0 / Prism.Wpf 6.3.0
   License: Apache License 2.0
   Copyright: Brian Lagunas, Brian Noyes

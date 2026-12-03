@@ -9,8 +9,7 @@ using System.Windows.Media;
 using System.Windows.Input;
 using FastWpfGrid;
 using Microsoft.Practices.Unity;
-using SKCore.Collection;
-using SKCore.Wpf.Controls.Utilities;
+using ExcelMerge.GUI.Utilities;
 using ExcelMerge.GUI.Models;
 using ExcelMerge.GUI.Settings;
 

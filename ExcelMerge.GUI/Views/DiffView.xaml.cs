@@ -12,7 +12,7 @@ using System.Windows.Media;
 using Microsoft.Practices.Unity;
 using FastWpfGrid;
 using NetDiff;
-using SKCore.Collection;
+using ExcelMerge.GUI.Utilities;
 using ExcelMerge.GUI.ViewModels;
 using ExcelMerge.GUI.Settings;
 using ExcelMerge.GUI.Models;

@@ -70,14 +70,6 @@
       <HintPath>..\packages\Prism.Wpf.6.3.0\lib\net45\Prism.Wpf.dll</HintPath>
       <Private>True</Private>
     </Reference>
-    <Reference Include="SKCore, Version=1.0.0.0, Culture=neutral, processorArchitecture=MSIL">
-      <HintPath>..\packages\SKCore.1.0.1\lib\net452\SKCore.dll</HintPath>
-      <Private>True</Private>
-    </Reference>
-    <Reference Include="SKCore.Wpf, Version=1.0.0.0, Culture=neutral, processorArchitecture=MSIL">
-      <HintPath>..\packages\SKCore.Wpf.1.0.2\lib\net452\SKCore.Wpf.dll</HintPath>
-      <Private>True</Private>
-    </Reference>
     <Reference Include="System" />
     <Reference Include="System.Data" />
     <Reference Include="System.Drawing" />
@@ -135,6 +127,9 @@
     <Compile Include="IgnoreEqualAttribute.cs" />
     <Compile Include="Settings\ISetting.cs" />
     <Compile Include="SerializableBindableBase.cs" />
+    <Compile Include="Utilities\EnumerableExtensions.cs" />
+    <Compile Include="Utilities\GridExtensions.cs" />
+    <Compile Include="Utilities\PanelExtensions.cs" />
     <Compile Include="Settings\ExternalCommandCollection.cs" />
     <Compile Include="Settings\FileSettingCollection.cs" />
     <Compile Include="Settings\Setting.cs" />
