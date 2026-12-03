@@ -35,10 +35,9 @@
     <RegisterForComInterop>false</RegisterForComInterop>
   </PropertyGroup>
   <PropertyGroup>
-    <SignAssembly>true</SignAssembly>
-  </PropertyGroup>
-  <PropertyGroup>
-    <AssemblyOriginatorKeyFile>ExcelMergeShellExtension.pfx</AssemblyOriginatorKeyFile>
+    <!-- Sign only when a private key is present, so a fresh clone can still build. -->
+    <SignAssembly Condition="Exists('$(MSBuildProjectDirectory)\ExcelMergeShellExtension.pfx')">true</SignAssembly>
+    <AssemblyOriginatorKeyFile Condition="Exists('$(MSBuildProjectDirectory)\ExcelMergeShellExtension.pfx')">ExcelMergeShellExtension.pfx</AssemblyOriginatorKeyFile>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="SharpShell, Version=2.2.0.0, Culture=neutral, PublicKeyToken=f14dc899472fe6fb, processorArchitecture=MSIL">
@@ -66,7 +65,7 @@
     </Compile>
   </ItemGroup>
   <ItemGroup>
-    <None Include="ExcelMergeShellExtension.pfx" />
+    <None Include="ExcelMergeShellExtension.pfx" Condition="Exists('ExcelMergeShellExtension.pfx')" />
     <None Include="packages.config" />
   </ItemGroup>
   <ItemGroup>

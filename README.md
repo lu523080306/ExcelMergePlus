@@ -283,6 +283,8 @@ build.cmd rebuild    :: Debug 重建
 
 `build.cmd` 会检查 `ExcelMerge.GUI.exe` 是否正在运行，避免输出文件被占用。
 
+`ExcelMerge.ShellExtension` 只有在项目目录存在 `ExcelMergeShellExtension.pfx` 时才会进行强名称签名；干净克隆默认构建未签名版本。
+
 ### 回归验证
 
 ```bat
