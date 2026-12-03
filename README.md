@@ -1,5 +1,7 @@
 # ExcelMergePlus
 
+[![Windows build and regression](https://github.com/lu523080306/ExcelMergePlus/actions/workflows/windows.yml/badge.svg)](https://github.com/lu523080306/ExcelMergePlus/actions/workflows/windows.yml)
+
 简体中文 | [English (upstream)](https://github.com/skanmera/ExcelMerge/blob/master/README.md) | [日本語 (upstream)](https://github.com/skanmera/ExcelMerge/blob/master/README.jp.md)
 
 Excel / CSV / TSV 的图形化差异比较与合并工具（Windows 桌面应用），基于 [skanmera/ExcelMerge](https://github.com/skanmera/ExcelMerge) 演进。当前版本 **1.5.0**。

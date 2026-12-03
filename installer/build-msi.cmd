@@ -5,8 +5,7 @@ set "ROOT=%CD%"
 
 rem Build the MSI with WiX 3.11 (restored under tools\WiX.3.11.2).
 rem Usage: installer\build-msi.cmd
-set "MSBUILD=C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\MSBuild\Current\Bin\MSBuild.exe"
-if not exist "%MSBUILD%" set "MSBUILD=C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin\MSBuild.exe"
+call "%ROOT%\scripts\find-msbuild.cmd"
 set "WIX=%ROOT%\tools\WiX.3.11.2\tools"
 set "REL=%ROOT%\ExcelMerge.GUI\bin\Release"
 set "OBJ=%ROOT%\Build\Msi"
@@ -17,7 +16,7 @@ if not exist "%WIX%\candle.exe" (
   echo   .nuget\nuget.exe install WiX -Version 3.11.2 -OutputDirectory tools -Source https://api.nuget.org/v3/index.json
   exit /b 1
 )
-if not exist "%MSBUILD%" (
+if not defined MSBUILD (
   echo [ERROR] MSBuild not found.
   exit /b 1
 )

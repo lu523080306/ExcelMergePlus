@@ -6,18 +6,17 @@ set "CONFIG=Debug"
 set "BUILD_TARGET=Build"
 if /I "%~1"=="rebuild" set "BUILD_TARGET=Rebuild"
 
-set "MSBUILD=C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\MSBuild\Current\Bin\MSBuild.exe"
-if not exist "%MSBUILD%" set "MSBUILD=C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin\MSBuild.exe"
+call "%~dp0scripts\find-msbuild.cmd"
 
 echo ============================================================
 echo  ExcelMerge build
 echo  Target: %BUILD_TARGET%    Configuration: %CONFIG%
 echo ============================================================
 
-if not exist "%MSBUILD%" (
-  echo [ERROR] MSBuild not found. Update the MSBUILD path at the top of build.cmd.
+if not defined MSBUILD (
+  echo [ERROR] MSBuild not found. Install Visual Studio 2022 Build Tools or add MSBuild to PATH.
   echo.
-  pause
+  if not defined CI pause
   exit /b 1
 )
 
@@ -28,7 +27,7 @@ if not errorlevel 1 (
   echo [ERROR] ExcelMerge.GUI.exe is running; build outputs are locked.
   echo         Close the application and run build.cmd again.
   echo.
-  pause
+  if not defined CI pause
   exit /b 1
 )
 
@@ -41,7 +40,7 @@ if not exist "%NU%" (
     echo [ERROR] Failed to download nuget.exe.
     echo         Download it manually and save it to: .nuget\nuget.exe
     echo         https://dist.nuget.org/win-x86-commandline/v8.0.0/nuget.exe
-    pause
+    if not defined CI pause
     exit /b 1
   )
 )
@@ -52,14 +51,14 @@ echo [1/4] Preparing .NET Framework reference assemblies ...
 "%NU%" install Microsoft.NETFramework.ReferenceAssemblies.net40  -Version 1.0.3 -OutputDirectory packages >nul
 if errorlevel 1 (
   echo [ERROR] Failed to prepare reference assemblies.
-  pause
+  if not defined CI pause
   exit /b 1
 )
 
 echo [2/4] Restoring NuGet packages ...
 "%NU%" restore ExcelMerge.sln -ConfigFile .nuget\NuGet.Config >nul || (
   echo [ERROR] NuGet restore failed.
-  pause
+  if not defined CI pause
   exit /b 1
 )
 
@@ -74,8 +73,10 @@ if not "%MSBUILD_EXIT%"=="0" (
   echo [ERROR] Build failed with exit code %MSBUILD_EXIT%.
   echo         Opening log: %LOG%
   echo.
-  start "" notepad "%LOG%"
-  pause
+  if not defined CI (
+    start "" notepad "%LOG%"
+    pause
+  )
   exit /b %MSBUILD_EXIT%
 )
 
@@ -93,5 +94,5 @@ if /I "%BUILD_TARGET%"=="Build" (
 
 echo.
 echo Build finished. Press any key to close this window...
-pause >nul
+if not defined CI pause >nul
 exit /b 0

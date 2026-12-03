@@ -7,8 +7,7 @@ rem Requires a prior build.cmd.
 set "CSC=C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 set "FW=C:\Windows\Microsoft.NET\Framework64\v4.0.30319"
 set "WPF=%FW%\WPF"
-set "MSBUILD=C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\MSBuild\Current\Bin\MSBuild.exe"
-if not exist "%MSBUILD%" set "MSBUILD=C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin\MSBuild.exe"
+call "%CD%\scripts\find-msbuild.cmd"
 
 set "BIN=%CD%\ExcelMerge.GUI\bin\Debug"
 set "PROBES=%CD%\tests\probes"
@@ -59,7 +58,7 @@ for %%P in (
   )
 )
 
-if not exist "%MSBUILD%" (
+if not defined MSBUILD (
   echo [ERROR] MSBuild not found; cannot build selection_sync_probe.
   exit /b 1
 )
