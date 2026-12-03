@@ -26,7 +26,9 @@ internal static class SearchProbe
     [STAThread]
     private static void Main(string[] args)
     {
-        var fixtureDir = args.Length > 0 ? args[0] : @"F:\PythonProject\ExcelMergePlus\tests\fixtures";
+        var fixtureDir = args.Length > 0
+            ? args[0]
+            : Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"..\..\..\tests\fixtures"));
         var srcPath = Path.Combine(fixtureDir, "probe_myL.xlsx");
         var dstPath = Path.Combine(fixtureDir, "probe_myR.xlsx");
 

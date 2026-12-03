@@ -1,6 +1,6 @@
 # O2 dense diff model baseline
-src=F:\PythonProject\ExcelMergePlus\.smoketest\NpcL.xlsx
-dst=F:\PythonProject\ExcelMergePlus\.smoketest\NpcR.xlsx
+src=NpcL.xlsx
+dst=NpcR.xlsx
 sheet=NpcTagEnemy
 processBits=64
 srcRows=47987
