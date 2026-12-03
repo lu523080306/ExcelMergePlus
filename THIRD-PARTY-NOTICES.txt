@@ -54,11 +54,12 @@ YamlDotNet 4.2.1
   Copyright: Antoine Aubry
   Project: https://github.com/aaubry/YamlDotNet
 
-Extended.Wpf.Toolkit 3.2.0 (Xceed AvalonDock / DataGrid)
-  License: Xceed license terms
+Extended.Wpf.Toolkit 3.2.0 (Xceed AvalonDock / DataGrid / Toolkit)
+  License: Microsoft Public License (MS-PL) at 3.2.0, per NuGet package metadata
   Copyright: Xceed Software Inc.
   Project: https://github.com/xceedsoftware/wpftoolkit
-  License: https://github.com/xceedsoftware/wpftoolkit/blob/master/license.md
+  Note: this project pins 3.2.0; newer Xceed releases use different terms,
+        so review the license before upgrading.
 
 SharpShell 2.2.0.0
   License: Microsoft Public License (MS-PL)
