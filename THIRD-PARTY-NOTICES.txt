@@ -41,10 +41,12 @@ Prism.Core 6.3.0 / Prism.Wpf 6.3.0
   Project: https://github.com/PrismLibrary/Prism
   License text: licenses/Apache-2.0.txt
 
-Unity 4.0.1
+Unity Application Block (Microsoft.Practices.Unity) 4.0.1
   License: Apache License 2.0
   Copyright: Microsoft Corporation
   Project: https://github.com/unitycontainer/unity
+  Note: dependency injection container used by Prism; not related to the
+        Unity game engine.
   License text: licenses/Apache-2.0.txt
 
 CommonServiceLocator 1.3
