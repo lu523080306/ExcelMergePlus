@@ -270,6 +270,7 @@ ExcelMerge.GUI diff [Options]
 - Visual Studio 2022 Build Tools（或带 MSBuild 的 Visual Studio）
 - .NET Framework 4.5.2 Targeting Pack；未安装时 `build.cmd` 会通过 NuGet 下载 `Microsoft.NETFramework.ReferenceAssemblies`
 - 首次构建需要联网执行 NuGet restore
+- 缺少 `.nuget\nuget.exe` 时，`build.cmd` 会自动下载 NuGet 8.0.0 并校验 SHA256；离线环境可手动下载放到该路径
 
 ### 构建 GUI
 

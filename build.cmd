@@ -34,6 +34,18 @@ if not errorlevel 1 (
 
 set "NU=%CD%\.nuget\nuget.exe"
 
+if not exist "%NU%" (
+  echo [setup] Downloading nuget.exe ...
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; $url='https://dist.nuget.org/win-x86-commandline/v8.0.0/nuget.exe'; $out='%NU%'; $expected='D4DDB222CB8FCA8200B59E82286C0CBA9C29B4FCE6F9835FDFA54E67C9483D07'; (New-Object Net.WebClient).DownloadFile($url,$out); $actual=(Get-FileHash -Algorithm SHA256 $out).Hash.ToUpperInvariant(); if($actual -ne $expected){ Remove-Item $out -Force; throw 'nuget.exe SHA256 mismatch' }"
+  if not exist "%NU%" (
+    echo [ERROR] Failed to download nuget.exe.
+    echo         Download it manually and save it to: .nuget\nuget.exe
+    echo         https://dist.nuget.org/win-x86-commandline/v8.0.0/nuget.exe
+    pause
+    exit /b 1
+  )
+)
+
 echo [1/4] Preparing .NET Framework reference assemblies ...
 "%NU%" install Microsoft.NETFramework.ReferenceAssemblies.net452 -Version 1.0.3 -OutputDirectory packages >nul
 "%NU%" install Microsoft.NETFramework.ReferenceAssemblies.net45  -Version 1.0.3 -OutputDirectory packages >nul
